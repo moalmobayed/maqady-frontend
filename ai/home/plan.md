@@ -202,7 +202,9 @@ Implement and compose these sections in order:
    status, location, and optional supplied details, plus the theater
    directory link.
 8. **Customer footer:** Use only working, supported navigation and
-   account/help/legal destinations.
+   account/help/legal destinations. List up to the first five cinemas
+   with supplied phone numbers and link to `/theaters` for the full
+   listing.
 
 Use semantic landmarks and a clear heading hierarchy. Reuse the
 application's existing theme and UI patterns rather than adding a

@@ -14,6 +14,9 @@ const headingClass =
   "mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45";
 
 export function CustomerFooter({ cinemas }: CustomerFooterProps) {
+  const featuredCinemas = cinemas
+    .filter((cinema) => Boolean(cinema.mainPhone?.number.trim()))
+    .slice(0, 5);
   const cities = [...new Set(cinemas.map((cinema) => cinema.city))];
   const cityDescription =
     cities.length > 1
@@ -77,9 +80,9 @@ export function CustomerFooter({ cinemas }: CustomerFooterProps) {
               <h2 id="footer-cinemas-heading" className={headingClass}>
                 Cinemas
               </h2>
-              {cinemas.length > 0 ? (
+              {featuredCinemas.length > 0 ? (
                 <ul className="space-y-2.5">
-                  {cinemas.map((cinema) => (
+                  {featuredCinemas.map((cinema) => (
                     <li key={cinema.id} className="min-h-6">
                       <Link
                         href={`/theaters/${cinema.id}`}
@@ -99,9 +102,9 @@ export function CustomerFooter({ cinemas }: CustomerFooterProps) {
 
             <address className="not-italic">
               <h2 className={headingClass}>Contact</h2>
-              {cinemas.length > 0 ? (
+              {featuredCinemas.length > 0 ? (
                 <ul className="space-y-2.5">
-                  {cinemas.map((cinema) => (
+                  {featuredCinemas.map((cinema) => (
                     <li
                       key={cinema.id}
                       className="flex min-h-6 items-center justify-end"
@@ -134,14 +137,26 @@ export function CustomerFooter({ cinemas }: CustomerFooterProps) {
                 </Link>
               )}
             </address>
+            <Link
+              href="/theaters"
+              className="col-span-2 mt-3 inline-flex min-h-10 w-fit items-center border border-white/20 px-4 text-sm font-semibold text-white/75 transition-colors hover:border-white/50 hover:text-white"
+            >
+              Explore all cinemas
+            </Link>
           </div>
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-white/10 py-5 text-xs text-white/50 sm:flex-row sm:items-center sm:justify-between sm:py-6">
-          <p>© {new Date().getFullYear()} Maqady Cinemas. All rights reserved.</p>
-          <Link href="/theaters" className={linkClass}>
-            Explore all cinemas
-          </Link>
+        <div className="flex flex-col gap-3 border-t border-white/10 py-5 text-sm text-white/50 sm:flex-row sm:items-center sm:justify-between sm:py-6">
+          <p>
+            © {new Date().getFullYear()} Maqady Cinemas
+            <span aria-hidden="true"> · </span>
+            Book cinema tickets online with Maqady.
+          </p>
+          <div className="flex flex-wrap gap-6 text-white/75">
+            <span>Help</span>
+            <span>Terms</span>
+            <span>Privacy</span>
+          </div>
         </div>
       </MotionReveal>
     </footer>

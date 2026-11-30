@@ -4,7 +4,8 @@ import { useState } from "react";
 import type { ImageAsset } from "@/lib/home/types";
 
 type MediaImageProps = {
-  image: ImageAsset | null | undefined;
+  image?: ImageAsset | null;
+  src?: string | null;
   alt: string;
   className: string;
   preferredVariant?: string;
@@ -24,8 +25,14 @@ function getImageSource(
     image.variants[image.variants.length - 1];
   if (!variant) return null;
 
+  return getRemoteImageSource(variant.url);
+}
+
+function getRemoteImageSource(source: string | null | undefined): string | null {
+  if (!source) return null;
+
   try {
-    const url = new URL(variant.url);
+    const url = new URL(source);
     return url.protocol === "https:" || url.protocol === "http:"
       ? url.toString()
       : null;
@@ -36,6 +43,7 @@ function getImageSource(
 
 export function MediaImage({
   image,
+  src,
   alt,
   className,
   preferredVariant = "medium",
@@ -43,14 +51,15 @@ export function MediaImage({
   decorative = false,
   fit = "cover",
 }: MediaImageProps) {
-  const source = getImageSource(image, preferredVariant);
-  const [failed, setFailed] = useState(false);
+  const source =
+    getRemoteImageSource(src) ?? getImageSource(image, preferredVariant);
+  const [failedSource, setFailedSource] = useState<string | null>(null);
 
   return (
     <div
-      className={`relative isolate overflow-hidden bg-surface-elevated ${className}`}
+      className={`relative isolate overflow-hidden bg-surface-elevated [container-type:inline-size] ${className}`}
     >
-      {source && !failed ? (
+      {source && failedSource !== source ? (
         <>
           {/* The API image CDN is not yet fixed, so remotePatterns cannot be narrowly configured. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -60,7 +69,7 @@ export function MediaImage({
             aria-hidden={decorative}
             className={`absolute inset-0 h-full w-full object-${fit}`}
             loading="lazy"
-            onError={() => setFailed(true)}
+            onError={() => setFailedSource(source)}
           />
         </>
       ) : (
@@ -68,9 +77,14 @@ export function MediaImage({
           role={decorative ? undefined : "img"}
           aria-label={decorative ? undefined : alt || fallbackLabel}
           aria-hidden={decorative}
-          className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-surface-elevated via-muted to-background px-4 text-center text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground"
+          className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-surface-elevated via-muted to-background px-2 text-center"
         >
-          {!decorative && fallbackLabel}
+          <span
+            aria-hidden="true"
+            className="font-cinema-display whitespace-nowrap text-[clamp(0.625rem,14cqw,2rem)] font-semibold uppercase tracking-[0.12em] text-white"
+          >
+            MAQADY<span className="text-primary">.</span>
+          </span>
         </div>
       )}
     </div>

@@ -49,7 +49,7 @@ export function CinemaSection({ cinemas }: CinemaSectionProps) {
           </p>
           <h2
             id="our-cinemas-heading"
-            className="font-cinema-display text-4xl font-black uppercase leading-none tracking-tight sm:text-5xl"
+            className="font-cinema-display text-4xl font-normal uppercase leading-[1.08] text-[#e8e1d9] sm:text-5xl lg:text-[clamp(3.25rem,4.2vw,4.5rem)]"
           >
             Our cinemas
           </h2>

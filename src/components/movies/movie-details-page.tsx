@@ -348,11 +348,11 @@ function MovieGalleryLightbox({
               }`}
             >
               {item.video && videoThumbnailUrl(item.video.thumbnailUrl) ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={videoThumbnailUrl(item.video.thumbnailUrl) ?? undefined}
+                <MediaImage
+                  src={videoThumbnailUrl(item.video.thumbnailUrl)}
                   alt=""
-                  className="size-full object-cover"
+                  className="size-full"
+                  decorative
                 />
               ) : (
                 <MediaImage
@@ -830,14 +830,12 @@ export function MovieDetailsPage({
                   className="group relative block aspect-video w-full overflow-hidden bg-black text-left"
                 >
                   {videoThumbnailUrl(activeGalleryVideo.thumbnailUrl) ? (
-                    <>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={videoThumbnailUrl(activeGalleryVideo.thumbnailUrl) ?? undefined}
-                        alt=""
-                        className="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-[1.02]"
-                      />
-                    </>
+                    <MediaImage
+                      src={videoThumbnailUrl(activeGalleryVideo.thumbnailUrl)}
+                      alt=""
+                      className="absolute inset-0 size-full transition duration-500 group-hover:scale-[1.02]"
+                      decorative
+                    />
                   ) : (
                     <MediaImage
                       image={activeGalleryItem.image ?? movie.poster}
@@ -933,14 +931,12 @@ export function MovieDetailsPage({
             className="group relative flex aspect-video items-center justify-center overflow-hidden bg-surface-elevated text-left xl:aspect-auto xl:min-h-0"
           >
             {movie.videos[0] && videoThumbnailUrl(movie.videos[0].thumbnailUrl) ? (
-              <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={videoThumbnailUrl(movie.videos[0].thumbnailUrl) ?? undefined}
-                  alt=""
-                  className="absolute inset-0 size-full object-cover opacity-55 transition duration-500 group-hover:scale-105"
-                />
-              </>
+              <MediaImage
+                src={videoThumbnailUrl(movie.videos[0].thumbnailUrl)}
+                alt=""
+                className="absolute inset-0 size-full opacity-55 transition duration-500 group-hover:scale-105"
+                decorative
+              />
             ) : (
               <MediaImage
                 image={movie.backdrop ?? movie.poster}
@@ -1013,14 +1009,12 @@ export function MovieDetailsPage({
                 }`}
               >
                 {item.video && videoThumbnailUrl(item.video.thumbnailUrl) ? (
-                  <>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={videoThumbnailUrl(item.video.thumbnailUrl) ?? undefined}
-                      alt=""
-                      className="absolute inset-[2px] size-[calc(100%-4px)] object-cover transition duration-300 group-hover:scale-105"
-                    />
-                  </>
+                  <MediaImage
+                    src={videoThumbnailUrl(item.video.thumbnailUrl)}
+                    alt=""
+                    className="absolute inset-[2px] size-[calc(100%-4px)] transition duration-300 group-hover:scale-105"
+                    decorative
+                  />
                 ) : (
                   <MediaImage
                     image={item.image}
@@ -1218,14 +1212,12 @@ export function MovieDetailsPage({
                     className="group relative block aspect-video w-full overflow-hidden bg-surface-elevated text-left"
                   >
                     {videoThumbnailUrl(video.thumbnailUrl) ? (
-                      <>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={videoThumbnailUrl(video.thumbnailUrl) ?? undefined}
-                          alt=""
-                          className="size-full object-cover transition duration-500 group-hover:scale-105"
-                        />
-                      </>
+                      <MediaImage
+                        src={videoThumbnailUrl(video.thumbnailUrl)}
+                        alt=""
+                        className="size-full transition duration-500 group-hover:scale-105"
+                        decorative
+                      />
                     ) : (
                       <MediaImage
                         image={movie.backdrop ?? movie.poster}

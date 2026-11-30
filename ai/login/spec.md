@@ -6,6 +6,9 @@
 
 ## Page behavior
 
+- Verify the session against the profile endpoint on the server and on client
+  route entry. Redirect authenticated users to `/`; only show the sign-in form
+  when signed out.
 - Share the account-access layout with `/register`; expose route links styled
   as the **Sign in** and **Create account** tabs.
 - Collect a required, valid email and a required password. Use appropriate
@@ -34,3 +37,6 @@
       cookies using the backend-provided expiration times.
 - [ ] Successful sign-in returns to the safe same-origin page that initiated
       authentication.
+- [ ] Users with an active session are redirected away from `/login` to `/`,
+      including on browser history navigation; after signing out, they can
+      access the sign-in page again.

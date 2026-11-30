@@ -1,7 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+  type FormEvent,
+} from "react";
 import type { Genre, Movie, MovieStatus } from "@/lib/home/types";
 import {
   isMovieCatalogPage,
@@ -46,9 +52,25 @@ export function MoviesPage({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [searchValue, setSearchValue] = useState(query);
+  const searchValueRef = useRef(searchValue);
+  const previousQueryRef = useRef(query);
   const [loadedPage, setLoadedPage] = useState<LoadedMoviePage | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+
+  useEffect(() => {
+    searchValueRef.current = searchValue;
+  }, [searchValue]);
+
+  useEffect(() => {
+    const previousQuery = previousQueryRef.current;
+    previousQueryRef.current = query;
+
+    const currentSearch = searchValueRef.current.trim();
+    if (currentSearch === previousQuery || currentSearch === query) {
+      setSearchValue(query);
+    }
+  }, [query]);
 
   const currentState: MovieQueryState = {
     status,
@@ -57,6 +79,37 @@ export function MoviesPage({
     showDate: selectedShowDate,
     castId: selectedCastId,
   };
+
+  useEffect(() => {
+    const normalizedQuery = searchValue.trim();
+    if (normalizedQuery === query) return;
+
+    const timeoutId = window.setTimeout(() => {
+      startTransition(() => {
+        router.replace(
+          listingHref({
+            status,
+            query: normalizedQuery,
+            genres: selectedGenres,
+            showDate: selectedShowDate,
+            castId: selectedCastId,
+          }),
+        );
+      });
+    }, 300);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [
+    searchValue,
+    query,
+    status,
+    selectedGenres,
+    selectedShowDate,
+    selectedCastId,
+    router,
+    startTransition,
+  ]);
+
   const criteriaKey = JSON.stringify([
     status,
     query,
@@ -109,7 +162,14 @@ export function MoviesPage({
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    navigate({ query: searchValue.trim() });
+    const normalizedQuery = searchValue.trim();
+    if (normalizedQuery === query) return;
+
+    startTransition(() => {
+      router.replace(
+        listingHref({ ...currentState, query: normalizedQuery }),
+      );
+    });
   }
 
   async function loadMore() {

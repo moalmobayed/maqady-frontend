@@ -3,9 +3,15 @@
 import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type MouseEvent } from "react";
+import {
+  useEffect,
+  useState,
+  type FormEvent,
+  type MouseEvent,
+} from "react";
 import { useToast } from "@/components/ui/toast-provider";
 import { getBrowserReturnTo } from "@/lib/auth/return-to";
+import { isAuthCustomer } from "@/lib/auth/types";
 
 type AccountAccessFormProps = {
   mode: "sign-in" | "create-account";
@@ -16,8 +22,82 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [sessionCheckError, setSessionCheckError] = useState("");
   const router = useRouter();
   const showToast = useToast();
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function checkSession() {
+      setIsCheckingSession(true);
+      setSessionCheckError("");
+
+      try {
+        let isAuthenticated = false;
+        try {
+          const response = await fetch(
+            "https://maqady-backend.vercel.app/api/v1/me",
+            {
+              cache: "no-store",
+              credentials: "include",
+              headers: { accept: "application/json" },
+              signal: AbortSignal.timeout(5000),
+            },
+          );
+          if (response.status === 200) {
+            const payload: unknown = await response.json();
+            isAuthenticated = isAuthCustomer(payload);
+          }
+        } catch {
+          // Cross-origin cookie checks may be blocked; verify via the same-origin session proxy.
+        }
+
+        if (!isAuthenticated) {
+          const response = await fetch("/api/auth/session", {
+            cache: "no-store",
+            credentials: "same-origin",
+            headers: { accept: "application/json" },
+          });
+          if (!response.ok) {
+            throw new Error("The session service could not be reached.");
+          }
+
+          const payload: unknown = await response.json();
+          if (!isRecord(payload) || typeof payload.authenticated !== "boolean") {
+            throw new Error("The session service returned an invalid response.");
+          }
+          isAuthenticated = payload.authenticated;
+        }
+
+        if (!isMounted) return;
+        if (isAuthenticated) {
+          router.replace("/");
+          router.refresh();
+          return;
+        }
+
+        setIsCheckingSession(false);
+      } catch (error) {
+        console.error("Authentication route session check failed:", error);
+        if (!isMounted) return;
+        setSessionCheckError(
+          "We couldn't verify your session. Please refresh and try again.",
+        );
+        setIsCheckingSession(false);
+      }
+    }
+
+    void checkSession();
+    window.addEventListener("pageshow", checkSession);
+    window.addEventListener("popstate", checkSession);
+    return () => {
+      isMounted = false;
+      window.removeEventListener("pageshow", checkSession);
+      window.removeEventListener("popstate", checkSession);
+    };
+  }, [router]);
 
   async function submitForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -118,7 +198,7 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
         : "You have signed in successfully.",
       variant: "success",
     });
-    router.replace(returnTo ?? "/");
+    router.replace(returnTo ?? "/profile");
     router.refresh();
   }
 
@@ -131,6 +211,24 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
 
     event.preventDefault();
     router.push(`${href}?returnTo=${encodeURIComponent(returnTo)}`);
+  }
+
+  if (isCheckingSession || sessionCheckError) {
+    return (
+      <main
+        aria-busy={isCheckingSession}
+        className="mx-auto flex min-h-[calc(100svh-5rem)] w-full max-w-[1080px] flex-1 items-center px-5 py-12 pt-28 sm:px-8"
+      >
+        {sessionCheckError && (
+          <p
+            role="alert"
+            className="mx-auto border border-amber-200/20 bg-amber-200/[0.06] px-4 py-3 text-sm leading-6 text-amber-50/85"
+          >
+            {sessionCheckError}
+          </p>
+        )}
+      </main>
+    );
   }
 
   return (

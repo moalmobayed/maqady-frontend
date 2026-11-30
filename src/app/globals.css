@@ -19,6 +19,17 @@
   --warning: #facc15;
   --destructive: #ef4444;
   --info: #60a5fa;
+  --button-primary: #f2601e;
+  --button-primary-hover: #ff7a3d;
+  --button-primary-foreground: #0d0b0a;
+  --button-primary-active-border: #b8501f;
+  --button-disabled-surface: rgb(244 238 232 / 10%);
+  --button-disabled-foreground: rgb(244 238 232 / 42%);
+  --button-secondary-surface: rgb(13 11 10 / 72%);
+  --button-secondary-border: rgb(244 238 232 / 32%);
+  --button-secondary-hover-surface: rgb(244 238 232 / 8%);
+  --button-secondary-hover-border: rgb(244 238 232 / 60%);
+  --button-secondary-active-surface: rgb(244 238 232 / 12%);
 }
 
 @theme inline {
@@ -79,6 +90,266 @@ body {
   outline-offset: 2px;
 }
 
+.site-search-container:focus-within {
+  border-color: var(--button-primary);
+}
+
+.site-search-input:focus-visible {
+  outline: none;
+}
+
+button,
+button[class],
+a[class~="bg-primary"],
+a.featured-hero-action,
+a[class*="inline-flex"][class*="px-"],
+a[class*="border"][class*="px-"] {
+  border-radius: 0;
+  transition:
+    background-color 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    border-color 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    color 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    box-shadow 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+button[class~="bg-primary"],
+a[class~="bg-primary"] {
+  border-color: var(--button-primary);
+  background-color: var(--button-primary);
+  color: var(--button-primary-foreground);
+}
+
+button[class~="bg-primary"]:hover:not(:disabled):not([aria-disabled="true"]),
+a[class~="bg-primary"]:hover:not([aria-disabled="true"]),
+button[class~="hover:bg-primary"]:hover:not(:disabled):not([aria-disabled="true"]),
+a[class~="hover:bg-primary"]:hover:not([aria-disabled="true"]) {
+  border-color: var(--button-primary-hover);
+  background-color: var(--button-primary-hover);
+  color: var(--button-primary-foreground);
+}
+
+button[class~="bg-primary"]:active:not(:disabled):not([aria-disabled="true"]),
+a[class~="bg-primary"]:active:not([aria-disabled="true"]),
+button[class~="hover:bg-primary"]:active:not(:disabled):not([aria-disabled="true"]),
+a[class~="hover:bg-primary"]:active:not([aria-disabled="true"]) {
+  border-color: var(--button-primary-active-border);
+  background-color: var(--button-primary);
+  color: var(--button-primary-foreground);
+}
+
+button[class~="bg-primary"]:disabled,
+button[class~="bg-primary"][aria-disabled="true"],
+a[class~="bg-primary"][aria-disabled="true"] {
+  border-color: transparent;
+  background-color: var(--button-disabled-surface);
+  color: var(--button-disabled-foreground);
+}
+
+button:disabled,
+button[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+button[aria-busy="true"] {
+  cursor: wait;
+}
+
+:is(
+  button[class*="border-white/"]:not(:disabled),
+  button[class~="border-border"]:not(:disabled),
+  button[class~="border-primary"]:not(:disabled):not([class*=" bg-"]),
+  a[class*="border"][class*="px-"]:not([aria-disabled="true"])
+) {
+  border-color: var(--button-secondary-border);
+}
+
+:is(
+  button[class*="border-white/"]:not(:disabled),
+  button[class~="border-border"]:not(:disabled),
+  button[class~="border-primary"]:not(:disabled):not([class*=" bg-"]),
+  a[class*="border"][class*="px-"]:not([aria-disabled="true"])
+):is(:hover, :focus-visible) {
+  border-color: var(--button-secondary-hover-border);
+}
+
+:is(
+  button[class*="border-white/"],
+  button[class~="border-primary"],
+  button[class~="border-border"],
+  a[class*="border"][class*="px-"]
+):not([class^="bg-"]):not([class*=" bg-"]) {
+  border-color: var(--button-secondary-border);
+  background-color: var(--button-secondary-surface);
+}
+
+:is(
+  button[class*="border-white/"],
+  button[class~="border-primary"],
+  button[class~="border-border"],
+  a[class*="border"][class*="px-"]
+):not([class^="bg-"]):not([class*=" bg-"]):hover:not(:disabled):not(
+    [aria-disabled="true"]
+  ),
+:is(
+  button[class*="border-white/"],
+  button[class~="border-primary"],
+  button[class~="border-border"],
+  a[class*="border"][class*="px-"]
+):not([class^="bg-"]):not([class*=" bg-"]):focus-visible:not(:disabled):not(
+    [aria-disabled="true"]
+  ) {
+  border-color: var(--button-secondary-hover-border);
+  background-color: var(--button-secondary-hover-surface);
+}
+
+:is(
+  button[class*="border-white/"],
+  button[class~="border-primary"],
+  button[class~="border-border"],
+  a[class*="border"][class*="px-"]
+):not([class^="bg-"]):not([class*=" bg-"]):active:not(:disabled):not(
+    [aria-disabled="true"]
+  ) {
+  background-color: var(--button-secondary-active-surface);
+}
+
+button:has(> svg:only-child):not([class^="bg-"]):not([class*=" bg-"]) {
+  border: 1px solid var(--button-secondary-border);
+  background-color: var(--button-secondary-surface);
+}
+
+button:has(> svg:only-child):not([class^="bg-"]):not([class*=" bg-"]):hover:not(
+    :disabled
+  ):not([aria-disabled="true"]),
+button:has(> svg:only-child):not([class^="bg-"]):not([class*=" bg-"]):focus-visible:not(
+    :disabled
+  ):not([aria-disabled="true"]) {
+  border-color: var(--button-secondary-hover-border);
+  background-color: var(--button-secondary-hover-surface);
+}
+
+:where(
+  button:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"]),
+  a[class~="bg-primary"]:not([aria-disabled="true"]),
+  a.featured-hero-action:not([aria-disabled="true"]),
+  a[class*="inline-flex"][class*="px-"]:not([aria-disabled="true"]),
+  a[class*="border"][class*="px-"]:not([aria-disabled="true"])
+):is(:hover, :focus-visible, :active)
+  svg:not(.animate-spin) {
+  animation: button-icon-rotate 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  transform-origin: center;
+}
+
+:where(
+  button:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"]),
+  a[class~="bg-primary"]:not([aria-disabled="true"]),
+  a.featured-hero-action:not([aria-disabled="true"]),
+  a[class*="inline-flex"][class*="px-"]:not([aria-disabled="true"]),
+  a[class*="border"][class*="px-"]:not([aria-disabled="true"])
+):is(:hover, :focus-visible, :active)
+  svg:not(.animate-spin)
+  > :is(path, circle, line, rect, polyline, polygon, ellipse) {
+  stroke-dasharray: 1000;
+  animation: button-icon-draw 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+:where(
+  button:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"]),
+  a[class~="bg-primary"]:not([aria-disabled="true"]),
+  a.featured-hero-action:not([aria-disabled="true"]),
+  a[class*="inline-flex"][class*="px-"]:not([aria-disabled="true"]),
+  a[class*="border"][class*="px-"]:not([aria-disabled="true"])
+):is(:hover, :focus-visible, :active)
+  svg:not(.animate-spin)
+  > :is(path, circle, line, rect, polyline, polygon, ellipse):nth-child(2) {
+  animation-delay: 80ms;
+}
+
+:where(
+  button:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"]),
+  a[class~="bg-primary"]:not([aria-disabled="true"]),
+  a.featured-hero-action:not([aria-disabled="true"]),
+  a[class*="inline-flex"][class*="px-"]:not([aria-disabled="true"]),
+  a[class*="border"][class*="px-"]:not([aria-disabled="true"])
+):is(:hover, :focus-visible, :active)
+  svg:not(.animate-spin)
+  > :is(path, circle, line, rect, polyline, polygon, ellipse):nth-child(3) {
+  animation-delay: 160ms;
+}
+
+.featured-hero-action {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  border: 1px solid transparent;
+  border-radius: 0;
+  padding: 0 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  text-transform: uppercase;
+  transition:
+    background-color 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    border-color 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    color 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.featured-hero-action--primary {
+  border-color: var(--button-primary);
+  background: var(--button-primary);
+  color: var(--button-primary-foreground);
+}
+
+.featured-hero-action--primary:hover {
+  border-color: var(--button-primary-hover);
+  background: var(--button-primary-hover);
+}
+
+.featured-hero-action--primary:active {
+  border-color: var(--button-primary-active-border);
+  background: var(--button-primary);
+}
+
+.featured-hero-action--secondary {
+  border-color: var(--button-secondary-border);
+  background: var(--button-secondary-surface);
+  color: #f4eee8;
+}
+
+.featured-hero-action--secondary:hover {
+  border-color: var(--button-secondary-hover-border);
+  background: var(--button-secondary-hover-surface);
+  color: #fff;
+}
+
+.featured-hero-action--secondary:active {
+  transform: translateY(1px);
+  background: var(--button-secondary-active-surface);
+}
+
+.featured-hero-progress-track {
+  height: 2px;
+  overflow: hidden;
+  background: rgb(244 238 232 / 18%);
+}
+
+.featured-hero-progress {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: #f2601e;
+}
+
+.featured-hero-progress--active {
+  animation-name: featured-hero-progress-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
 .ui-dialog::backdrop {
   background: rgb(0 0 0 / 72%);
   backdrop-filter: blur(4px);
@@ -90,7 +361,7 @@ body {
 
 .showtime-ticker-track {
   width: max-content;
-  animation: showtime-ticker-scroll 36s linear infinite;
+  animation: showtime-ticker-scroll 45s linear infinite;
 }
 
 .showtime-ticker-viewport:hover .showtime-ticker-track,
@@ -108,7 +379,83 @@ body {
   }
 }
 
+@keyframes button-icon-rotate {
+  0% {
+    transform: rotate(-12deg);
+  }
+
+  65% {
+    transform: rotate(6deg);
+  }
+
+  100% {
+    transform: rotate(0);
+  }
+}
+
+@keyframes button-icon-draw {
+  from {
+    stroke-dashoffset: 1000;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes featured-hero-progress-fill {
+  from {
+    width: 0;
+  }
+
+  to {
+    width: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  button,
+  button[class],
+  a[class~="bg-primary"],
+  a.featured-hero-action,
+  a[class*="inline-flex"][class*="px-"],
+  a[class*="border"][class*="px-"] {
+    transition: none;
+  }
+
+  :where(
+    button:not([aria-busy="true"]),
+    a[class~="bg-primary"],
+    a.featured-hero-action,
+    a[class*="inline-flex"][class*="px-"],
+    a[class*="border"][class*="px-"]
+  ):is(:hover, :focus-visible, :active)
+    svg:not(.animate-spin) {
+    animation: none;
+  }
+
+  :where(
+    button:not([aria-busy="true"]),
+    a[class~="bg-primary"],
+    a.featured-hero-action,
+    a[class*="inline-flex"][class*="px-"],
+    a[class*="border"][class*="px-"]
+  ):is(:hover, :focus-visible, :active)
+    svg:not(.animate-spin)
+    > :is(path, circle, line, rect, polyline, polygon, ellipse) {
+    animation: none;
+    stroke-dasharray: none;
+  }
+
+  .featured-hero-action {
+    transition: none;
+  }
+
+  .featured-hero-progress--active {
+    width: 100%;
+    animation: none;
+  }
+
   .showtime-ticker-viewport {
     overflow-x: auto;
   }

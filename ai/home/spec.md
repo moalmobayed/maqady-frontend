@@ -131,8 +131,9 @@ genre, find a cinema, and continue to movie details or booking.
 - Each content section handles empty results independently. If all
   movie content is empty, explain that no movies are currently
   available and retain navigation/search so the page is not blank.
-- A missing optional image, video, phone, rating, or facility list
-  uses an appropriate fallback or is omitted.
+- A missing or failed optional image displays the MAQADY wordmark;
+  missing video, phone, rating, or facility data uses an appropriate
+  fallback or is omitted.
 
 ## Accessibility and responsive behavior
 
@@ -186,3 +187,6 @@ genre, find a cinema, and continue to movie details or booking.
   capability and route, rating source, cinema timezone behavior,
   trailer autoplay policy, ticker motion behavior, and destinations
   for help/legal links before treating them as production contracts.
+- Footer help/legal labels may be shown as non-interactive text until
+  their destinations are confirmed. Payment-provider claims must remain
+  neutral until the provider and enabled methods are confirmed.

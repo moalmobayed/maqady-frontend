@@ -186,6 +186,14 @@ export function MoviesContent({
                 placeholder="Search by title"
                 className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/40"
               />
+              {filterPending && (
+                <span
+                  role="status"
+                  className="shrink-0 text-xs text-white/50"
+                >
+                  Updating…
+                </span>
+              )}
               {searchValue && (
                 <button
                   type="button"
@@ -196,12 +204,6 @@ export function MoviesContent({
                   <X aria-hidden="true" className="size-4" />
                 </button>
               )}
-              <button
-                type="submit"
-                className="rounded-sm bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
-              >
-                Search
-              </button>
             </form>
             <button
               type="button"

@@ -26,7 +26,16 @@ export default async function TheaterDetailsRoute({ params }: Props) {
     return <div className="mx-auto w-full max-w-[1200px] flex-1 px-5 pb-16 pt-32"><ErrorBoundaryState message={details.error.message} /></div>;
   }
   const showtimes = await getTheaterShowtimes(id);
-  return <TheaterDetailsPage theater={details.data} showtimes={showtimes.ok ? showtimes.data : null} showtimesError={showtimes.ok ? null : showtimes.error.message} />;
+  return (
+    <TheaterDetailsPage
+      key={id}
+      initialData={{
+        theater: details.data,
+        showtimes: showtimes.ok ? showtimes.data : null,
+        showtimesError: showtimes.ok ? null : showtimes.error.message,
+      }}
+    />
+  );
 }
 
 function ErrorBoundaryState({ message }: { message: string }) {

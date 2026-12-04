@@ -6,7 +6,11 @@ import { useMemo, useState } from "react";
 import { MediaImage } from "@/components/home/media-image";
 import { ErrorState, EmptyState } from "@/components/ui";
 import { formatCinemaTime } from "@/lib/home/cinema-time";
-import type { TheaterDetails, TheaterShowtimes } from "@/lib/theaters/types";
+import {
+  useTheaterDetails,
+  type TheaterDetailsQueryData,
+} from "@/lib/theaters/queries";
+import type { TheaterDetails } from "@/lib/theaters/types";
 
 const facilityLabels: Record<string, string> = {
   wheelchair_access: "Wheelchair access", free_parking: "Free parking",
@@ -74,9 +78,20 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   return <section className="border border-white/10 bg-[#151313] p-5 sm:p-6" aria-labelledby={`${title.toLowerCase().replaceAll(" ", "-")}-heading`}><h2 id={`${title.toLowerCase().replaceAll(" ", "-")}-heading`} className="font-cinema-display text-2xl uppercase tracking-wide text-[#f0e8df]">{title}</h2><div className="mt-5">{children}</div></section>;
 }
 
-export function TheaterDetailsPage({ theater, showtimes, showtimesError }: { theater: TheaterDetails; showtimes: TheaterShowtimes | null; showtimesError: string | null }) {
+export function TheaterDetailsPage({
+  initialData,
+}: {
+  initialData: TheaterDetailsQueryData;
+}) {
+  const query = useTheaterDetails(initialData.theater.id, initialData);
+  const pageData = query.data ?? initialData;
+  const { theater, showtimes, showtimesError } = pageData;
+  const queryError = query.error instanceof Error ? query.error.message : null;
   const [selectedDate, setSelectedDate] = useState(showtimes?.days[0]?.cinemaDate ?? theater.today?.cinemaDate ?? "");
-  const selectedDay = useMemo(() => showtimes?.days.find((day) => day.cinemaDate === selectedDate), [selectedDate, showtimes]);
+  const activeDate = showtimes?.days.some((day) => day.cinemaDate === selectedDate)
+    ? selectedDate
+    : showtimes?.days[0]?.cinemaDate ?? theater.today?.cinemaDate ?? "";
+  const selectedDay = useMemo(() => showtimes?.days.find((day) => day.cinemaDate === activeDate), [activeDate, showtimes]);
   const directions = theater.latitude !== null && theater.longitude !== null
     ? `https://www.google.com/maps/dir/?api=1&destination=${theater.latitude},${theater.longitude}` : null;
   const locationMapUrl = getLocationMapUrl(theater);
@@ -85,6 +100,21 @@ export function TheaterDetailsPage({ theater, showtimes, showtimesError }: { the
 
   return (
     <main className="flex-1 pb-16">
+      {queryError && (
+        <p
+          role="alert"
+          className="mx-auto mt-24 w-full max-w-[1800px] border border-red-500/30 bg-red-500/5 px-5 py-4 text-sm text-red-200 sm:px-8 lg:px-12"
+        >
+          Showing the last loaded theater information. {queryError}{" "}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => void query.refetch()}
+          >
+            Try again
+          </button>
+        </p>
+      )}
       <section className="relative min-h-[31rem] overflow-hidden border-b border-white/10">
         <MediaImage image={theater.cover} alt={theater.cover?.alt || `${theater.name} cinema`} className="absolute inset-0 h-full w-full" preferredVariant="large" fallbackLabel="Cinema image unavailable" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#11100f] via-[#11100f]/65 to-black/20" />
@@ -184,11 +214,11 @@ export function TheaterDetailsPage({ theater, showtimes, showtimesError }: { the
           <h2 className="font-cinema-display text-5xl uppercase leading-none sm:text-7xl">Showtimes here</h2>
           {selectedDay && <span className="text-xs text-white/45">{selectedDay.movies.length} {selectedDay.movies.length === 1 ? "film" : "films"} on {dateLabel(selectedDay.cinemaDate)}</span>}
         </div>
-        {showtimesError ? <div className="mt-5"><ErrorState title="Showtimes are unavailable" message={showtimesError} action={<button type="button" onClick={() => window.location.reload()} className="border border-primary px-4 py-2 text-sm text-primary">Try again</button>} /></div> : showtimes ? <>
+        {showtimesError ? <div className="mt-5"><ErrorState title="Showtimes are unavailable" message={showtimesError} action={<button type="button" onClick={() => void query.refetch()} className="border border-primary px-4 py-2 text-sm text-primary">Try again</button>} /></div> : showtimes ? <>
           <div className="mt-0 flex overflow-x-auto border-b border-white/10">
             {showtimes.days.map((day) => {
               const parts = dateTabParts(day.cinemaDate);
-              const selected = day.cinemaDate === selectedDate;
+              const selected = day.cinemaDate === activeDate;
               return <button key={day.cinemaDate} type="button" aria-pressed={selected} onClick={() => setSelectedDate(day.cinemaDate)} className={`min-w-28 border-b-2 px-5 py-4 text-center transition sm:min-w-36 ${selected ? "border-primary bg-primary/10 text-white" : "border-transparent text-white/45 hover:text-white"}`}><span className="block text-[10px] font-semibold uppercase tracking-[0.16em]">{parts.weekday}</span><span className={`mt-1 block font-cinema-display text-3xl ${selected ? "text-white" : "text-white/75"}`}>{parts.day}</span></button>;
             })}
           </div>

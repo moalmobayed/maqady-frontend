@@ -6,8 +6,10 @@ import { Suspense } from "react";
 import { CustomerFooter } from "@/components/home/customer-footer";
 import { CustomerHeader } from "@/components/home/customer-header";
 import { SignedOutToast } from "@/components/ui/signed-out-toast";
+import { ThemeProvider } from "@/components/ui/theme-provider";
 import { ToastProvider } from "@/components/ui/toast-provider";
 import { getHomeData } from "@/lib/home/service";
+import { QueryProvider } from "./providers";
 import "./globals.css";
 
 async function FooterWithCinemaData() {
@@ -44,18 +46,23 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
       <body className="flex min-h-screen flex-col">
-        <ToastProvider>
-          <Suspense fallback={<CustomerHeader isAuthenticated={false} />}>
-            <HeaderWithAuthState />
-          </Suspense>
-          <SignedOutToast />
-          <div className="flex flex-1 flex-col">{children}</div>
-          <Suspense fallback={<CustomerFooter cinemas={[]} />}>
-            <FooterWithCinemaData />
-          </Suspense>
-        </ToastProvider>
+        <QueryProvider>
+          <ThemeProvider>
+            <ToastProvider>
+              <Suspense fallback={<CustomerHeader isAuthenticated={false} />}>
+                <HeaderWithAuthState />
+              </Suspense>
+              <SignedOutToast />
+              <div className="flex flex-1 flex-col">{children}</div>
+              <Suspense fallback={<CustomerFooter cinemas={[]} />}>
+                <FooterWithCinemaData />
+              </Suspense>
+            </ToastProvider>
+          </ThemeProvider>
+        </QueryProvider>
       </body>
     </html>
   );

@@ -250,7 +250,7 @@ export function FeaturedHero({ featured }: FeaturedHeroProps) {
             <MotionReveal delay={0.1}>
               <h1
                 id="home-heading"
-                className="font-cinema-display max-w-5xl text-5xl font-semibold uppercase leading-[0.92] tracking-tight text-white md:text-7xl lg:text-[clamp(5rem,9vw,9rem)]"
+                className="font-cinema-display max-w-5xl text-4xl font-normal uppercase leading-[0.96] tracking-tight text-white sm:text-5xl md:text-6xl lg:text-[clamp(4rem,6.5vw,7.25rem)]"
               >
                 {selected.movie.title}
               </h1>

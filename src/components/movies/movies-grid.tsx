@@ -44,7 +44,7 @@ export function MoviesGrid({
           <p
             role="status"
             aria-live="polite"
-            className="mt-1 text-xs text-white/45"
+            className="mt-1 text-xs text-muted-foreground"
           >
             {catalog === null
               ? "Browse the Maqady movie catalog"
@@ -75,7 +75,7 @@ export function MoviesGrid({
             ))}
           </div>
           <div className="mt-12 flex flex-col items-center gap-3">
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-muted-foreground">
               Showing {items.length} of {catalog?.total ?? 0}
             </p>
             {hasMore ? (
@@ -89,7 +89,7 @@ export function MoviesGrid({
                   type="button"
                   onClick={onLoadMore}
                   disabled={loadingMore}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-md border border-white/20 px-6 text-sm font-semibold text-white transition hover:border-primary hover:text-primary disabled:cursor-wait disabled:opacity-60"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-md border border-border px-6 text-sm font-semibold text-foreground transition hover:border-primary hover:text-primary disabled:cursor-wait disabled:opacity-60"
                 >
                   {loadingMore ? (
                     <>
@@ -108,7 +108,7 @@ export function MoviesGrid({
                 </button>
               </>
             ) : (
-              <p className="text-xs text-white/40">
+              <p className="text-xs text-muted-foreground">
                 You&apos;ve reached the end of the list.
               </p>
             )}

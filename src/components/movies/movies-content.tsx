@@ -112,14 +112,14 @@ export function MoviesContent({
             Maqady cinema
           </p>
           <div className="mt-1 flex items-end justify-between gap-6">
-            <h1 className="font-cinema-display text-6xl font-bold uppercase leading-[0.9] tracking-[0.02em] text-white sm:text-7xl lg:text-[8rem]">
+            <h1 className="font-cinema-display text-6xl font-bold uppercase leading-[0.9] tracking-[0.02em] text-foreground sm:text-7xl lg:text-[8rem]">
               Movies
             </h1>
-            <p className="mb-2 hidden shrink-0 text-sm text-white/60 sm:block">
+            <p className="mb-2 hidden shrink-0 text-sm text-muted-foreground sm:block">
               Newest releases first
             </p>
           </div>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-white/55">
+          <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
             Find your next movie night, from what&apos;s showing now to what&apos;s
             coming soon.
           </p>
@@ -127,7 +127,7 @@ export function MoviesContent({
 
         <nav
           aria-label="Filter movies by release status"
-          className="mb-7 flex gap-8 border-b border-white/10 sm:gap-10"
+          className="mb-7 flex gap-8 border-b border-border sm:gap-10"
         >
           {(
             [
@@ -144,15 +144,15 @@ export function MoviesContent({
                 style={{
                   borderBottomColor: active ? "var(--primary)" : "transparent",
                 }}
-                className={`-mb-px inline-flex items-baseline gap-2 border-b-[3px] px-0 pb-4 font-cinema-display text-2xl font-normal uppercase tracking-wide transition-colors sm:text-3xl ${
-                  active ? "text-white" : "text-white/50 hover:text-white"
+                className={`movie-status-link -mb-px inline-flex items-baseline gap-2 border-b-[3px] px-0 pb-4 font-cinema-display text-2xl font-normal uppercase tracking-wide transition-colors sm:text-3xl ${
+                  active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {label}
                 {count !== undefined && (
                   <span
                     className={`font-sans text-xs font-medium ${
-                      active ? "text-primary" : "text-white/55"
+                      active ? "text-primary" : "text-muted-foreground"
                     }`}
                   >
                     {count}
@@ -168,11 +168,11 @@ export function MoviesContent({
             <form
               role="search"
               onSubmit={onSubmitSearch}
-              className="flex min-w-0 flex-1 items-center gap-3 rounded-md border border-white/15 bg-[#171719] px-4 py-3 focus-within:border-white/35"
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-md border border-border bg-surface px-4 py-3 focus-within:border-ring"
             >
               <Search
                 aria-hidden="true"
-                className="size-4 shrink-0 text-white/45"
+                className="size-4 shrink-0 text-muted-foreground"
               />
               <label htmlFor="movie-search" className="sr-only">
                 Search movies by title
@@ -184,12 +184,12 @@ export function MoviesContent({
                 onChange={(event) => onSearchValueChange(event.target.value)}
                 maxLength={100}
                 placeholder="Search by title"
-                className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/40"
+                className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
               />
               {filterPending && (
                 <span
                   role="status"
-                  className="shrink-0 text-xs text-white/50"
+                  className="shrink-0 text-xs text-muted-foreground"
                 >
                   Updating…
                 </span>
@@ -199,7 +199,7 @@ export function MoviesContent({
                   type="button"
                   onClick={onClearQuery}
                   aria-label="Clear movie search"
-                  className="rounded p-1 text-white/50 transition hover:bg-white/10 hover:text-white"
+                  className="rounded p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground"
                 >
                   <X aria-hidden="true" className="size-4" />
                 </button>
@@ -210,7 +210,7 @@ export function MoviesContent({
               onClick={() => setFilterOpen((open) => !open)}
               aria-controls="movie-filter-panel"
               aria-expanded={filterOpen}
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-white/15 px-4 text-sm font-semibold text-white transition hover:border-white/35 hover:bg-white/5 min-[1200px]:hidden"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-border px-4 text-sm font-semibold text-foreground transition hover:border-ring hover:bg-muted min-[1200px]:hidden"
             >
               <SlidersHorizontal aria-hidden="true" className="size-4" />
               Filters
@@ -244,12 +244,12 @@ export function MoviesContent({
               selectedShowDate !== "any" ||
               selectedCastId !== null) && (
               <div className="mb-6 flex flex-wrap items-center gap-2">
-                <span className="mr-1 text-xs text-white/50">Filtered by</span>
+                <span className="mr-1 text-xs text-muted-foreground">Filtered by</span>
                 {query && (
                   <button
                     type="button"
                     onClick={onClearQuery}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-white/80 hover:border-white/30"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-elevated px-3 py-1.5 text-xs text-foreground/80 hover:border-ring"
                   >
                     Title: {query}
                     <X aria-hidden="true" className="size-3" />
@@ -266,7 +266,7 @@ export function MoviesContent({
                         ),
                       })
                     }
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-white/80 hover:border-white/30"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-elevated px-3 py-1.5 text-xs text-foreground/80 hover:border-ring"
                   >
                     {genre.name}
                     <X aria-hidden="true" className="size-3" />
@@ -276,7 +276,7 @@ export function MoviesContent({
                   <button
                     type="button"
                     onClick={() => onNavigate({ showDate: "any" })}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-white/80 hover:border-white/30"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-elevated px-3 py-1.5 text-xs text-foreground/80 hover:border-ring"
                   >
                     {
                       showDateOptions.find(
@@ -290,7 +290,7 @@ export function MoviesContent({
                   <button
                     type="button"
                     onClick={() => selectCast(selectedCast.id)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-white/80 hover:border-white/30"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-elevated px-3 py-1.5 text-xs text-foreground/80 hover:border-ring"
                   >
                     Cast: {selectedCast.fullName}
                     <X aria-hidden="true" className="size-3" />

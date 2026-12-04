@@ -85,6 +85,21 @@ body {
   color: var(--primary-foreground);
 }
 
+a.movie-status-link,
+a.movie-status-link:hover,
+a.movie-status-link:focus-visible,
+a.movie-status-link:active {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none;
+}
+
+a.movie-status-link[aria-current="page"] {
+  border-bottom-color: var(--primary);
+}
+
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -98,7 +113,7 @@ body {
   outline: none;
 }
 
-button,
+button:not(.theme-toggle),
 button[class],
 a[class~="bg-primary"],
 a.featured-hero-action,
@@ -414,7 +429,7 @@ button:has(> svg:only-child):not([class^="bg-"]):not([class*=" bg-"]):focus-visi
 }
 
 @media (prefers-reduced-motion: reduce) {
-  button,
+  button:not(.theme-toggle),
   button[class],
   a[class~="bg-primary"],
   a.featured-hero-action,

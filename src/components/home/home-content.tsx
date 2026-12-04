@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 import { ErrorState, EmptyState } from "@/components/ui";
+import { useHomeData } from "@/lib/home/queries";
 import type { HomeData, HomeLoadError } from "@/lib/home/types";
 import { CinemaSection } from "./cinema-section";
 import { FeaturedHero } from "./featured-hero";
@@ -14,15 +17,22 @@ type HomeContentProps = {
 };
 
 export function HomeContent({ data, error }: HomeContentProps) {
+  const query = useHomeData(data ?? undefined);
+  const pageData = query.data ?? data;
+  const pageError = pageData
+    ? null
+    : query.error
+      ? { kind: "network" as const, message: query.error.message }
+      : error;
   const hasAnyMovies =
-    !!data &&
-    (data.featured.length > 0 ||
-      data.nowShowing.items.length > 0 ||
-      data.comingSoon.items.length > 0);
+    !!pageData &&
+    (pageData.featured.length > 0 ||
+      pageData.nowShowing.items.length > 0 ||
+      pageData.comingSoon.items.length > 0);
 
   return (
     <div className="flex flex-1 flex-col">
-      {error ? (
+      {pageError ? (
         <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-5 pb-12 pt-28 sm:px-8">
           <section aria-labelledby="home-heading" className="space-y-6">
             <div className="space-y-3">
@@ -35,12 +45,12 @@ export function HomeContent({ data, error }: HomeContentProps) {
             </div>
             <ErrorState
               title={
-                error.kind === "configuration"
+                pageError.kind === "configuration"
                   ? "Home data is not connected"
                   : "We couldn't load the Home page"
               }
-              message={error.message}
-              action={<RetryHomeButton />}
+              message={pageError.message}
+              action={<RetryHomeButton onRetry={() => void query.refetch()} />}
             />
             <p className="text-sm text-muted-foreground">
               You can still browse{" "}
@@ -55,10 +65,25 @@ export function HomeContent({ data, error }: HomeContentProps) {
             </p>
           </section>
         </main>
-      ) : data ? (
+      ) : pageData ? (
         <>
-          <FeaturedHero featured={data.featured} />
-          <ShowtimeTicker data={data} />
+          {query.isError && (
+            <p
+              role="alert"
+              className="mx-auto mt-24 w-full max-w-7xl px-5 text-sm text-red-300 sm:px-8"
+            >
+              Showing the last loaded Home page data. {query.error.message}{" "}
+              <button
+                type="button"
+                className="underline"
+                onClick={() => void query.refetch()}
+              >
+                Try again
+              </button>
+            </p>
+          )}
+          <FeaturedHero featured={pageData.featured} />
+          <ShowtimeTicker data={pageData} />
           <main className="mx-auto flex w-full max-w-[1800px] flex-1 flex-col gap-14 px-5 py-10 sm:gap-16 sm:px-8 sm:py-14">
             {!hasAnyMovies && (
               <EmptyState
@@ -74,29 +99,35 @@ export function HomeContent({ data, error }: HomeContentProps) {
                 }
               />
             )}
-            <GenreLinks genres={data.genres} />
+            <GenreLinks genres={pageData.genres} />
             <MovieSection
               title="Now showing"
               description="On the big screen"
-              movies={data.nowShowing.items.filter(
+              movies={pageData.nowShowing.items.filter(
                 (movie) => movie.status === "now_showing",
               )}
-              total={data.nowShowing.total}
+              total={pageData.nowShowing.total}
               href="/movies"
             />
             <MovieSection
               title="Coming soon"
               description="Upcoming releases"
-              movies={data.comingSoon.items.filter(
+              movies={pageData.comingSoon.items.filter(
                 (movie) => movie.status === "coming_soon",
               )}
-              total={data.comingSoon.total}
+              total={pageData.comingSoon.total}
               href="/movies?status=coming_soon"
               comingSoon
             />
-            <CinemaSection cinemas={data.cinemas} />
+            <CinemaSection cinemas={pageData.cinemas} />
           </main>
         </>
+      ) : query.isPending ? (
+        <main className="flex flex-1 items-center justify-center px-5 pt-28">
+          <p role="status" className="text-sm text-white/55">
+            Loading cinema information…
+          </p>
+        </main>
       ) : (
         <main className="flex-1" />
       )}

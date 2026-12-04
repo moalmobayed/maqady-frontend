@@ -13,7 +13,7 @@ export type Theater = {
 };
 export type TheatersData = { items: Theater[]; total: number; totalHalls?: number; nextCursor: string | null };
 export type TheaterHall = { id: number; name: string; seatCount: number; wheelchairCount: number };
-export type TheaterPhoto = { id: number; kind: string; caption: string | null; image: ImageAsset };
+export type TheaterPhoto = { id: number; kind?: string; caption: string | null; image: ImageAsset };
 export type WeeklyHour = { weekday: number; closed: boolean; opens: string | null; closes: string | null; closesNextDay: boolean };
 export type SpecialDate = WeeklyHour & { cinemaDate: string; specialDateLabel: string | null };
 export type TheaterDetails = Theater & {
@@ -78,7 +78,7 @@ function isTheaterHall(value: unknown): value is TheaterHall {
   return isRecord(value) && isPositiveInteger(value.id) && isString(value.name) && isNonNegativeInteger(value.seatCount) && isNonNegativeInteger(value.wheelchairCount);
 }
 function isTheaterPhoto(value: unknown): value is TheaterPhoto {
-  return isRecord(value) && isPositiveInteger(value.id) && isString(value.kind) && isNullableString(value.caption) && isImageAsset(value.image) && value.image !== null;
+  return isRecord(value) && isPositiveInteger(value.id) && (value.kind === undefined || isString(value.kind)) && isNullableString(value.caption) && isImageAsset(value.image) && value.image !== null;
 }
 export function isTheaterDetails(value: unknown): value is TheaterDetails {
   if (!isRecord(value) || !isTheater({ ...value, mainPhone: Array.isArray(value.phones) && isRecord(value.phones[0]) ? value.phones[0] : null })) return false;

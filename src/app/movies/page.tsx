@@ -54,10 +54,9 @@ export default async function MoviesRoute({
   )
     ? (requestedShowDate as MovieShowDate)
     : "any";
+  // `cast` is a person's slug (or, in older links, their id).
   const requestedCastId = firstValue(params.cast);
-  const parsedCastId = /^\d+$/.test(requestedCastId)
-    ? Number(requestedCastId)
-    : null;
+  const requestedCast = requestedCastId.trim().toLowerCase();
 
   const [genresResult, peopleResult, initialGenreSlugs] = await Promise.all([
     getMovieGenres(),
@@ -76,11 +75,12 @@ export default async function MoviesRoute({
     genres,
   };
   const people = peopleResult.ok ? peopleResult.data : [];
-  const selectedCastId =
-    parsedCastId !== null &&
-    people.some((person) => person.id === parsedCastId)
-      ? parsedCastId
-      : null;
+  const selectedCastId = requestedCast
+    ? (people.find(
+        (person) =>
+          person.slug === requestedCast || String(person.id) === requestedCast,
+      )?.id ?? null)
+    : null;
   const invalidFilterError =
     (requestedShowDate && !validShowDates.includes(requestedShowDate as MovieShowDate)) ||
     (requestedCastId && selectedCastId === null)

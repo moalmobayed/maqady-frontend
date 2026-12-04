@@ -8,6 +8,7 @@ import type { Movie } from "@/lib/home/types";
 import { MediaImage } from "./media-image";
 import { MovieCard } from "./movie-card";
 import { MotionReveal } from "./motion-reveal";
+import { movieHref } from "@/lib/slugs";
 
 type MovieSectionProps = {
   title: string;
@@ -93,7 +94,7 @@ export function MovieSection({
             <li key={movie.id}>
               <MotionReveal delay={index * 0.08}>
               <Link
-                href={`/movies/${movie.id}`}
+                href={movieHref(movie)}
                 className="group grid grid-cols-[5.5rem_3.5rem_minmax(0,1fr)] items-center gap-3 py-4 transition duration-300 hover:scale-[1.01] hover:bg-white/[0.035] focus-within:scale-[1.01] active:scale-[1.02] sm:grid-cols-[8rem_4rem_minmax(0,1fr)_8rem_auto] sm:gap-5 sm:py-5 motion-reduce:transition-none"
               >
                 <time

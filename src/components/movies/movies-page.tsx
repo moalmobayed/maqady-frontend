@@ -84,7 +84,7 @@ export function MoviesPage({
             genres: selectedGenres,
             showDate: selectedShowDate,
             castId: selectedCastId,
-          }),
+          }, people),
         );
       });
     }, 300);
@@ -97,6 +97,7 @@ export function MoviesPage({
     selectedGenres,
     selectedShowDate,
     selectedCastId,
+    people,
     router,
     startTransition,
   ]);
@@ -126,7 +127,7 @@ export function MoviesPage({
     selectedCastId !== null;
   function navigate(next: Partial<MovieQueryState>) {
     startTransition(() => {
-      router.push(listingHref({ ...currentState, ...next }));
+      router.push(listingHref({ ...currentState, ...next }, people));
     });
   }
 
@@ -160,7 +161,7 @@ export function MoviesPage({
 
     startTransition(() => {
       router.replace(
-        listingHref({ ...currentState, query: normalizedQuery }),
+        listingHref({ ...currentState, query: normalizedQuery }, people),
       );
     });
   }

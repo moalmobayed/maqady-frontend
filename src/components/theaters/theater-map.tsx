@@ -3,6 +3,7 @@
 import { MapPin } from "lucide-react";
 import { useState } from "react";
 import type { Theater } from "@/lib/theaters/types";
+import { theaterHref } from "@/lib/slugs";
 
 type MapBounds = {
   minLatitude: number;
@@ -230,7 +231,7 @@ export function TheaterMap({ theaters }: { theaters: Theater[] }) {
           </span>
           {selectedTheater && (
             <a
-              href={`/theaters/${selectedTheater.id}`}
+              href={theaterHref(selectedTheater)}
               className="shrink-0 text-primary hover:text-accent"
             >
               Details →

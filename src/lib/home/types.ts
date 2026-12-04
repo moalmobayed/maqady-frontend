@@ -20,6 +20,8 @@ export type MovieStatus = "now_showing" | "coming_soon";
 
 export type Movie = {
   id: number;
+  /** The public page's address (`/movies/{slug}`); absent from an API before slugs. */
+  slug?: string;
   title: string;
   genres: Genre[];
   runtimeMinutes: number;
@@ -41,13 +43,14 @@ export type FeaturedMovie = {
 };
 
 export type TickerItem = {
-  movie: Pick<Movie, "id" | "title">;
+  movie: Pick<Movie, "id" | "slug" | "title">;
   nextShowtime: {
     id: number;
     startsAt: string;
     cinemaDate: string;
     theater: {
       id: number;
+      slug?: string;
       name: string;
     };
   };
@@ -60,6 +63,7 @@ export type MovieList = {
 
 export type Cinema = {
   id: number;
+  slug?: string;
   name: string;
   district: string;
   city: string;

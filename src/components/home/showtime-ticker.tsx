@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatCinemaTime, getCurrentTickerItems } from "@/lib/home/cinema-time";
 import type { HomeData } from "@/lib/home/types";
 import { MotionReveal } from "./motion-reveal";
+import { movieHref } from "@/lib/slugs";
 
 type ShowtimeTickerProps = {
   data: HomeData;
@@ -28,7 +29,7 @@ export function ShowtimeTicker({ data }: ShowtimeTickerProps) {
                 {items.map((item) => (
                   <li key={item.nextShowtime.id} className="shrink-0">
                     <Link
-                      href={`/movies/${item.movie.id}`}
+                      href={movieHref(item.movie)}
                       className="flex items-center gap-2 text-[10px] uppercase tracking-wide text-white/80 transition hover:text-white sm:text-xs"
                     >
                       <span className="max-w-48 truncate font-semibold">

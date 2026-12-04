@@ -324,10 +324,14 @@ export async function getMoviePeople(): Promise<MoviePeopleResult> {
   return { ok: true, data: people };
 }
 
+/** A public movie by id or by slug (current or old; the response carries the current one). */
 export async function getMovieDetails(
-  movieId: number,
+  movieId: number | string,
 ): Promise<MovieDetailsResult> {
-  const result = await requestJson(`movies/${movieId}`, "Movie details");
+  const result = await requestJson(
+    `movies/${encodeURIComponent(String(movieId))}`,
+    "Movie details",
+  );
   if (!result.ok) {
     if (result.error.status === 404) {
       return {
@@ -341,7 +345,10 @@ export async function getMovieDetails(
     return result;
   }
 
-  if (!isMovieDetailsResponse(result.data) || result.data.id !== movieId) {
+  if (
+    !isMovieDetailsResponse(result.data) ||
+    (typeof movieId === "number" && result.data.id !== movieId)
+  ) {
     console.error(`Movie ${movieId} response did not match the expected detail contract.`);
     return {
       ok: false,

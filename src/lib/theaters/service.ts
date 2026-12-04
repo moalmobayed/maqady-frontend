@@ -45,10 +45,11 @@ async function requestJson(path: string, label: string) {
   }
 }
 
-export const getTheaterDetails = cache(async (id: number): Promise<TheaterDetailsResult> => {
-  const result = await requestJson(`theaters/${id}`, "Theater details");
+/** A public theater by id or by slug (current or old; the response carries the current one). */
+export const getTheaterDetails = cache(async (id: number | string): Promise<TheaterDetailsResult> => {
+  const result = await requestJson(`theaters/${encodeURIComponent(String(id))}`, "Theater details");
   if (!result.ok) return result.error.kind === "not-found" ? result : { ok: false, error: result.error };
-  if (!isTheaterDetails(result.data)) {
+  if (!isTheaterDetails(result.data) || (typeof id === "number" && result.data.id !== id)) {
     console.error(`Theater ${id} detail response did not match the expected contract.`);
     return { ok: false, error: { kind: "invalid-response", message: "The theater service returned incomplete details." } };
   }

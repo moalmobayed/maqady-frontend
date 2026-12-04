@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Movie } from "@/lib/home/types";
 import { MediaImage } from "./media-image";
 import { MotionReveal } from "./motion-reveal";
+import { movieHref } from "@/lib/slugs";
 
 type MovieCardProps = {
   movie: Movie;
@@ -17,7 +18,7 @@ export function MovieCard({ movie, position }: MovieCardProps) {
   return (
     <article className="group min-w-0 transition-transform duration-300 hover:scale-[1.025] focus-within:scale-[1.025] active:scale-[1.035] motion-reduce:transition-none">
       <Link
-        href={`/movies/${movie.id}`}
+        href={movieHref(movie)}
         className="block rounded-sm focus-visible:outline-offset-4"
       >
         <div className="relative block overflow-hidden">

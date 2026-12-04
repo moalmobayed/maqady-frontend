@@ -1,30 +1,35 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { TheaterDetailsPage } from "@/components/theaters/theater-details-page";
+import { parseIdOrSlug, slugOrId, theaterHref } from "@/lib/slugs";
 import { getTheaterDetails, getTheaterShowtimes } from "@/lib/theaters/service";
 
 type Props = { params: Promise<{ theaterId: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { theaterId } = await params;
-  if (!/^[1-9]\d*$/.test(theaterId)) return { title: "Theater | Maqady" };
-  const result = await getTheaterDetails(Number(theaterId));
+  const idOrSlug = parseIdOrSlug((await params).theaterId);
+  if (idOrSlug === null) return { title: "Theater | Maqady" };
+  const result = await getTheaterDetails(idOrSlug);
   return { title: result.ok ? `${result.data.name} | Maqady` : "Theater | Maqady" };
 }
 
 export default async function TheaterDetailsRoute({ params }: Props) {
   await connection();
-  const { theaterId } = await params;
-  if (!/^[1-9]\d*$/.test(theaterId)) notFound();
-  const id = Number(theaterId);
-  if (!Number.isSafeInteger(id)) notFound();
-  const details = await getTheaterDetails(id);
+  const { theaterId: segment } = await params;
+  const idOrSlug = parseIdOrSlug(segment);
+  if (idOrSlug === null) notFound();
+  const details = await getTheaterDetails(idOrSlug);
   if (!details.ok) {
     if (details.error.kind === "not-found") notFound();
     return <div className="mx-auto w-full max-w-[1200px] flex-1 px-5 pb-16 pt-32"><ErrorBoundaryState message={details.error.message} /></div>;
   }
+  // An id, an old slug or another case: send the browser to the theater's current address.
+  if (slugOrId(details.data) !== idOrSlug || decodeURIComponent(segment) !== idOrSlug) {
+    permanentRedirect(theaterHref(details.data));
+  }
+  const id = details.data.id;
   const showtimes = await getTheaterShowtimes(id);
   return (
     <TheaterDetailsPage

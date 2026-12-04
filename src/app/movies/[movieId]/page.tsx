@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import {
   MovieDetailsLoadError,
   MovieDetailsPage,
@@ -9,6 +9,7 @@ import {
   getMovieShowtimes,
   getSimilarMovies,
 } from "@/lib/movies/service";
+import { movieHref, parseIdOrSlug, slugOrId } from "@/lib/slugs";
 
 export const metadata: Metadata = {
   title: "Movie Details | Maqady",
@@ -23,18 +24,22 @@ type MovieDetailsRouteProps = {
 export default async function MovieDetailsRoute({
   params,
 }: MovieDetailsRouteProps) {
-  const { movieId: rawMovieId } = await params;
-  if (!/^[1-9]\d*$/.test(rawMovieId)) notFound();
+  const { movieId: segment } = await params;
+  const idOrSlug = parseIdOrSlug(segment);
+  if (idOrSlug === null) notFound();
 
-  const movieId = Number(rawMovieId);
-  if (!Number.isSafeInteger(movieId)) notFound();
-
-  const movieResult = await getMovieDetails(movieId);
+  const movieResult = await getMovieDetails(idOrSlug);
   if (!movieResult.ok) {
     if (movieResult.error.kind === "not-found") notFound();
     return <MovieDetailsLoadError message={movieResult.error.message} />;
   }
 
+  // An id, an old slug or another case: send the browser to the movie's current address.
+  if (slugOrId(movieResult.data) !== idOrSlug || decodeURIComponent(segment) !== idOrSlug) {
+    permanentRedirect(movieHref(movieResult.data));
+  }
+
+  const movieId = movieResult.data.id;
   const [showtimesResult, similarMoviesResult] = await Promise.all([
     getMovieShowtimes(movieId),
     getSimilarMovies(movieId),

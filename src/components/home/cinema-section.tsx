@@ -7,6 +7,7 @@ import { formatCinemaTime } from "@/lib/home/cinema-time";
 import type { Cinema } from "@/lib/home/types";
 import { MediaImage } from "./media-image";
 import { MotionReveal } from "./motion-reveal";
+import { theaterHref } from "@/lib/slugs";
 
 const facilityLabels: Record<string, string> = {
   wheelchair_access: "Wheelchair access",
@@ -76,7 +77,7 @@ export function CinemaSection({ cinemas }: CinemaSectionProps) {
               <li key={cinema.id} className="min-w-0">
                 <article className="group h-full overflow-hidden border border-white/10 bg-[#151312] transition duration-300 hover:scale-[1.02] hover:border-white/25 hover:shadow-xl hover:shadow-black/30 focus-within:scale-[1.02] active:scale-[1.025] motion-reduce:transition-none">
                   <Link
-                    href={`/theaters/${cinema.id}`}
+                    href={theaterHref(cinema)}
                     className="block focus-visible:outline-offset-[-3px]"
                   >
                     <MediaImage

@@ -10,6 +10,7 @@ import {
 import { MediaImage } from "@/components/home/media-image";
 import { formatCinemaTime } from "@/lib/home/cinema-time";
 import type { Theater } from "@/lib/theaters/types";
+import { theaterHref } from "@/lib/slugs";
 
 const facilityLabels: Record<string, string> = {
   wheelchair_access: "Wheelchair access",
@@ -50,7 +51,7 @@ export function TheaterCard({ theater }: { theater: Theater }) {
   return (
     <article className="grid overflow-hidden border border-[#302b28] bg-[#151313] transition hover:border-[#4a403a] hover:shadow-xl hover:shadow-black/30 sm:grid-cols-[14rem_minmax(0,1fr)] lg:grid-cols-[16rem_minmax(0,1fr)]">
       <Link
-        href={`/theaters/${theater.id}`}
+        href={theaterHref(theater)}
         className="group/image relative block min-h-52 focus-visible:outline-offset-[-3px] sm:min-h-full"
         aria-label={`View ${theater.name} details`}
       >
@@ -69,7 +70,7 @@ export function TheaterCard({ theater }: { theater: Theater }) {
       <div className="flex min-w-0 flex-col gap-3.5 p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <Link href={`/theaters/${theater.id}`} className="group/title">
+            <Link href={theaterHref(theater)} className="group/title">
               <h2 className="font-cinema-display text-[1.7rem] uppercase leading-none tracking-tight text-[#f0e8df] group-hover/title:text-primary sm:text-3xl">
                 {theater.name}
               </h2>
@@ -143,7 +144,7 @@ export function TheaterCard({ theater }: { theater: Theater }) {
 
         <div className="mt-auto flex flex-wrap gap-2 pt-1">
           <Link
-            href={`/theaters/${theater.id}`}
+            href={theaterHref(theater)}
             className="inline-flex items-center gap-2 bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground transition hover:bg-accent"
           >
             Showtimes & info <span aria-hidden="true">→</span>

@@ -1,7 +1,7 @@
 import type { ImageAsset, Movie } from "@/lib/home/types";
 
 export type Theater = {
-  id: number; name: string; district: string; city: string; address: string;
+  id: number; slug?: string; name: string; district: string; city: string; address: string;
   postalCode?: string | null;
   cover: ImageAsset | null;
   openState: { isOpen: boolean; closesAt: string | null; nextOpensAt: string | null };

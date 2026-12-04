@@ -139,7 +139,7 @@ export function MoviesContent({
             return (
               <Link
                 key={value}
-                href={listingHref({ ...currentState, status: value })}
+                href={listingHref({ ...currentState, status: value }, people)}
                 aria-current={active ? "page" : undefined}
                 style={{
                   borderBottomColor: active ? "var(--primary)" : "transparent",

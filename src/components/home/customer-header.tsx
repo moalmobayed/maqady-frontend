@@ -10,6 +10,7 @@ import type { Movie } from "@/lib/home/types";
 import { isMovieCatalogPage } from "@/lib/movies/types";
 import { MediaImage } from "./media-image";
 import { MotionReveal } from "./motion-reveal";
+import { movieHref } from "@/lib/slugs";
 
 const navigation = [
   { href: "/movies", label: "Movies" },
@@ -437,7 +438,7 @@ export function CustomerHeader({
                         className="border-t border-white/10 first:border-t-0"
                       >
                         <Link
-                          href={`/movies/${movie.id}`}
+                          href={movieHref(movie)}
                           onClick={() => {
                             closeSearch();
                             setMenuOpen(false);

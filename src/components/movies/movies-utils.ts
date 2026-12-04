@@ -1,5 +1,5 @@
 import type { MovieStatus } from "@/lib/home/types";
-import type { MovieShowDate } from "@/lib/movies/types";
+import type { MoviePerson, MovieShowDate } from "@/lib/movies/types";
 
 export type MovieQueryState = {
   status: MovieStatus;
@@ -16,13 +16,21 @@ export const showDateOptions: { value: MovieShowDate; label: string }[] = [
   { value: "weekend", label: "This weekend" },
 ];
 
-export function listingHref(state: MovieQueryState): string {
+/** The Movies page URL of a filter state; the cast member goes in by slug when known. */
+export function listingHref(
+  state: MovieQueryState,
+  people: readonly Pick<MoviePerson, "id" | "slug">[] = [],
+): string {
   const params = new URLSearchParams();
   if (state.status !== "now_showing") params.set("status", state.status);
   if (state.query) params.set("q", state.query);
   for (const genre of state.genres) params.append("genres", genre);
   if (state.showDate !== "any") params.set("showDate", state.showDate);
-  if (state.castId !== null) params.set("cast", String(state.castId));
+  if (state.castId !== null) {
+    const castId = state.castId;
+    const slug = people.find((person) => person.id === castId)?.slug;
+    params.set("cast", slug ?? String(castId));
+  }
 
   const search = params.toString();
   return search ? `/movies?${search}` : "/movies";

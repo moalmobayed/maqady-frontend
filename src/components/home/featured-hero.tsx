@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FeaturedMovie } from "@/lib/home/types";
 import { MediaImage } from "./media-image";
 import { MotionReveal } from "./motion-reveal";
+import { movieHref as movieHrefFor } from "@/lib/slugs";
 
 type FeaturedHeroProps = {
   featured: FeaturedMovie[];
@@ -193,7 +194,7 @@ export function FeaturedHero({ featured }: FeaturedHeroProps) {
     );
   }
 
-  const movieHref = `/movies/${selected.movie.id}`;
+  const movieHref = movieHrefFor(selected.movie);
 
   return (
     <section

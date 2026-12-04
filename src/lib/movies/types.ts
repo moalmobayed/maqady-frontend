@@ -33,6 +33,8 @@ export type MovieGenresResult =
 
 export type MoviePerson = {
   id: number;
+  /** For the Movies page cast filter (`?people={slug}`); absent from an API before slugs. */
+  slug?: string;
   fullName: string;
   photo: ImageAsset | null;
   roles: string[];
@@ -51,6 +53,7 @@ export type MovieCredit = {
   position: number;
   person: {
     id: number;
+    slug?: string;
     fullName: string;
     photo: ImageAsset | null;
   };
@@ -81,6 +84,7 @@ export type MovieShowtimeSummary = {
     cinemaDate: string;
     theater: {
       id: number;
+      slug?: string;
       name: string;
       district: string;
       city: string;
@@ -146,6 +150,7 @@ export type MovieShowtime = {
 
 export type MovieShowtimeTheater = {
   id: number;
+  slug?: string;
   name: string;
   district: string;
   city: string;

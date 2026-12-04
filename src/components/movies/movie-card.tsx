@@ -2,6 +2,7 @@ import Link from "next/link";
 import { MediaImage } from "@/components/home/media-image";
 import type { Movie } from "@/lib/home/types";
 import { formatReleaseDate, formatRuntime } from "./movies-utils";
+import { movieHref } from "@/lib/slugs";
 
 type MovieCardProps = {
   movie: Movie;
@@ -19,7 +20,7 @@ export function MovieCard({ movie }: MovieCardProps) {
   return (
     <article className="group min-w-0">
       <Link
-        href={`/movies/${movie.id}`}
+        href={movieHref(movie)}
         aria-label={`${movie.title}, ${metadata.join(", ")}, ${releaseLabel.toLowerCase()} ${formatReleaseDate(movie.releaseDate)}`}
         className="block rounded-sm focus-visible:outline-offset-4"
       >

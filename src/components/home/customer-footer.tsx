@@ -3,6 +3,7 @@ import { Phone } from "lucide-react";
 import { SignInLink } from "@/components/auth/sign-in-link";
 import type { Cinema } from "@/lib/home/types";
 import { MotionReveal } from "./motion-reveal";
+import { theaterHref } from "@/lib/slugs";
 
 type CustomerFooterProps = {
   cinemas: Cinema[];
@@ -85,7 +86,7 @@ export function CustomerFooter({ cinemas }: CustomerFooterProps) {
                   {featuredCinemas.map((cinema) => (
                     <li key={cinema.id} className="min-h-6">
                       <Link
-                        href={`/theaters/${cinema.id}`}
+                        href={theaterHref(cinema)}
                         className={linkClass}
                       >
                         {cinema.district}

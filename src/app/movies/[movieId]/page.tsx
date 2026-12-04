@@ -43,14 +43,16 @@ export default async function MovieDetailsRoute({
   return (
     <MovieDetailsPage
       key={movieId}
-      movie={movieResult.data}
-      showtimes={showtimesResult.ok ? showtimesResult.data : null}
-      similarMovies={
-        similarMoviesResult.ok ? similarMoviesResult.data : []
-      }
-      showtimesError={
-        showtimesResult.ok ? null : showtimesResult.error.message
-      }
+      initialData={{
+        movie: movieResult.data,
+        showtimes: showtimesResult.ok ? showtimesResult.data : null,
+        similarMovies: similarMoviesResult.ok
+          ? similarMoviesResult.data
+          : [],
+        showtimesError: showtimesResult.ok
+          ? null
+          : showtimesResult.error.message,
+      }}
     />
   );
 }

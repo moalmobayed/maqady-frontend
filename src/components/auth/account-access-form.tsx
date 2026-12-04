@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useToast } from "@/components/ui/toast-provider";
 import { getBrowserReturnTo } from "@/lib/auth/return-to";
-import { isAuthCustomer } from "@/lib/auth/types";
+import { useAuthMutation, useAuthSessionQuery } from "@/lib/auth/queries";
 
 type AccountAccessFormProps = {
   mode: "sign-in" | "create-account";
@@ -21,83 +21,22 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
   const isCreateAccount = mode === "create-account";
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isCheckingSession, setIsCheckingSession] = useState(true);
-  const [sessionCheckError, setSessionCheckError] = useState("");
   const router = useRouter();
   const showToast = useToast();
+  const sessionQuery = useAuthSessionQuery();
+  const authMutation = useAuthMutation();
+  const isSubmitting = authMutation.isPending;
+  const isCheckingSession = sessionQuery.isPending;
+  const sessionCheckError = sessionQuery.isError
+    ? "We couldn't verify your session. Please refresh and try again."
+    : "";
 
   useEffect(() => {
-    let isMounted = true;
-
-    async function checkSession() {
-      setIsCheckingSession(true);
-      setSessionCheckError("");
-
-      try {
-        let isAuthenticated = false;
-        try {
-          const response = await fetch(
-            "https://maqady-backend.vercel.app/api/v1/me",
-            {
-              cache: "no-store",
-              credentials: "include",
-              headers: { accept: "application/json" },
-              signal: AbortSignal.timeout(5000),
-            },
-          );
-          if (response.status === 200) {
-            const payload: unknown = await response.json();
-            isAuthenticated = isAuthCustomer(payload);
-          }
-        } catch {
-          // Cross-origin cookie checks may be blocked; verify via the same-origin session proxy.
-        }
-
-        if (!isAuthenticated) {
-          const response = await fetch("/api/auth/session", {
-            cache: "no-store",
-            credentials: "same-origin",
-            headers: { accept: "application/json" },
-          });
-          if (!response.ok) {
-            throw new Error("The session service could not be reached.");
-          }
-
-          const payload: unknown = await response.json();
-          if (!isRecord(payload) || typeof payload.authenticated !== "boolean") {
-            throw new Error("The session service returned an invalid response.");
-          }
-          isAuthenticated = payload.authenticated;
-        }
-
-        if (!isMounted) return;
-        if (isAuthenticated) {
-          router.replace("/");
-          router.refresh();
-          return;
-        }
-
-        setIsCheckingSession(false);
-      } catch (error) {
-        console.error("Authentication route session check failed:", error);
-        if (!isMounted) return;
-        setSessionCheckError(
-          "We couldn't verify your session. Please refresh and try again.",
-        );
-        setIsCheckingSession(false);
-      }
+    if (!isCheckingSession && sessionQuery.data?.authenticated) {
+      router.replace("/");
+      router.refresh();
     }
-
-    void checkSession();
-    window.addEventListener("pageshow", checkSession);
-    window.addEventListener("popstate", checkSession);
-    return () => {
-      isMounted = false;
-      window.removeEventListener("pageshow", checkSession);
-      window.removeEventListener("popstate", checkSession);
-    };
-  }, [router]);
+  }, [isCheckingSession, router, sessionQuery.data?.authenticated]);
 
   async function submitForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -117,89 +56,37 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
     }
 
     setFeedback("");
-    setIsSubmitting(true);
-
-    let response: Response;
-    try {
-      response = await fetch(
-        isCreateAccount ? "/api/auth/registrations" : "/api/auth/sessions",
-        {
-          method: "POST",
-          cache: "no-store",
-          credentials: "same-origin",
-          headers: {
-            accept: "application/json",
-            "content-type": "application/json",
-          },
-          body: JSON.stringify(
-            isCreateAccount
-              ? { fullName, email, password }
-              : { email, password },
-          ),
+    const fullNameValue =
+      isCreateAccount && typeof fullName === "string" ? fullName : "";
+    authMutation.mutate(
+      isCreateAccount
+        ? {
+            mode: "create-account",
+            fullName: fullNameValue,
+            email,
+            password,
+          }
+        : { mode: "sign-in", email, password },
+      {
+        onSuccess: () => {
+          form.reset();
+          setPasswordVisible(false);
+          const returnTo = getBrowserReturnTo();
+          showToast({
+            title: isCreateAccount ? "Account created" : "Welcome back",
+            message: isCreateAccount
+              ? "Your account has been created successfully."
+              : "You have signed in successfully.",
+            variant: "success",
+          });
+          router.replace(returnTo ?? "/profile");
+          router.refresh();
         },
-      );
-    } catch (error) {
-      console.error("Authentication form request failed:", error);
-      setFeedback(
-        "We couldn't reach the authentication service. Please try again.",
-      );
-      setIsSubmitting(false);
-      return;
-    }
-
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch (error) {
-      console.error("Authentication response was invalid JSON:", error);
-      setFeedback(
-        "The authentication service returned an unexpected response.",
-      );
-      setIsSubmitting(false);
-      return;
-    }
-
-    if (!isRecord(payload)) {
-      console.error("Authentication response did not match its contract.");
-      setFeedback(
-        "The authentication service returned an unexpected response.",
-      );
-      setIsSubmitting(false);
-      return;
-    }
-
-    if (!response.ok) {
-      setFeedback(
-        typeof payload.message === "string"
-          ? payload.message
-          : "We couldn't complete your request. Please try again.",
-      );
-      setIsSubmitting(false);
-      return;
-    }
-
-    const customer = payload.customer;
-    if (!isRecord(customer) || typeof customer.fullName !== "string") {
-      console.error("Authentication success response did not include a customer.");
-      setFeedback(
-        "The authentication service returned an unexpected response.",
-      );
-      setIsSubmitting(false);
-      return;
-    }
-
-    form.reset();
-    setPasswordVisible(false);
-    const returnTo = getBrowserReturnTo();
-    showToast({
-      title: isCreateAccount ? "Account created" : "Welcome back",
-      message: isCreateAccount
-        ? "Your account has been created successfully."
-        : "You have signed in successfully.",
-      variant: "success",
-    });
-    router.replace(returnTo ?? "/profile");
-    router.refresh();
+        onError: (error) => {
+          setFeedback(error.message);
+        },
+      },
+    );
   }
 
   function preserveReturnTo(
@@ -402,8 +289,4 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
       </section>
     </main>
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

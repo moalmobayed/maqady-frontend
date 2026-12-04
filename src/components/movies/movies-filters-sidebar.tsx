@@ -58,18 +58,18 @@ export function MoviesFiltersSidebar({
     <section
       id="movie-filter-panel"
       aria-labelledby="movie-filter-heading"
-      className={`${isOpen ? "block" : "hidden"} mt-5 rounded-md border border-white/10 bg-[#171719] p-5 min-[1200px]:sticky min-[1200px]:top-6 min-[1200px]:mt-0 min-[1200px]:block min-[1200px]:p-6`}
+      className={`${isOpen ? "block" : "hidden"} mt-5 rounded-md border border-border bg-surface p-5 min-[1200px]:sticky min-[1200px]:top-6 min-[1200px]:mt-0 min-[1200px]:block min-[1200px]:p-6`}
       aria-busy={filterPending || castSearchPending}
     >
       <div className="mb-6 flex items-center justify-between gap-3">
         <div>
           <h2
             id="movie-filter-heading"
-            className="text-base font-semibold text-white"
+            className="text-base font-semibold text-foreground"
           >
             Filters
           </h2>
-          <p className="mt-1 text-xs text-white/50">
+          <p className="mt-1 text-xs text-muted-foreground">
             Selections update movie results.
           </p>
         </div>
@@ -85,8 +85,8 @@ export function MoviesFiltersSidebar({
                 key={genre.id}
                 className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm transition ${
                   checked
-                    ? "border-primary/60 bg-primary/10 text-white"
-                    : "border-white/10 bg-white/[0.03] text-white/70 hover:border-white/25"
+                    ? "border-primary/60 bg-primary/10 text-foreground"
+                    : "border-border bg-background text-foreground/70 hover:border-ring"
                 }`}
               >
                 <input
@@ -117,8 +117,8 @@ export function MoviesFiltersSidebar({
                 onClick={() => onSelectShowDate(date.value)}
                 className={`min-h-10 border px-3 text-sm font-medium transition ${
                   selected
-                    ? "border-[#f5f0e9] bg-[#f5f0e9] text-[#17110d]"
-                    : "border-white/20 text-white hover:border-white/50"
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border text-foreground hover:border-ring"
                 }`}
               >
                 {date.label}
@@ -137,7 +137,7 @@ export function MoviesFiltersSidebar({
             <button
               type="button"
               onClick={() => setIsCastSearchOpen(true)}
-              className="flex min-h-11 w-full items-center justify-center border border-white/20 px-3 text-sm text-white transition hover:border-white/50"
+              className="flex min-h-11 w-full items-center justify-center border border-border px-3 text-sm text-foreground transition hover:border-ring"
             >
               Search cast by name
             </button>
@@ -151,7 +151,7 @@ export function MoviesFiltersSidebar({
                   placeholder="Type an actor name"
                   aria-label="Search cast by name"
                   autoFocus
-                  className="min-h-11 min-w-0 flex-1 border border-white/20 bg-transparent px-3 text-sm text-white outline-none placeholder:text-white/40 focus:border-primary"
+                  className="min-h-11 min-w-0 flex-1 border border-border bg-transparent px-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
                 />
                 <button
                   type="button"
@@ -159,13 +159,13 @@ export function MoviesFiltersSidebar({
                     setCastSearch("");
                     setIsCastSearchOpen(false);
                   }}
-                  className="min-h-11 shrink-0 border border-white/20 px-3 text-xs text-white/70 transition hover:border-white/50 hover:text-white"
+                  className="min-h-11 shrink-0 border border-border px-3 text-xs text-foreground/70 transition hover:border-ring hover:text-foreground"
                 >
                   Close
                 </button>
               </div>
               {castSearchPending ? (
-                <div className="flex items-center gap-2 py-2 text-xs text-white/60">
+                <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
                   <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
                   Searching cast...
                 </div>
@@ -181,8 +181,8 @@ export function MoviesFiltersSidebar({
                         onClick={() => onSelectCast(person.id)}
                         className={`flex min-h-11 w-full min-w-0 items-center gap-2 border py-1 pl-1 pr-3 text-left text-sm transition ${
                           selected
-                            ? "border-primary/70 bg-primary/10 text-white"
-                            : "border-white/20 text-white hover:border-white/50"
+                            ? "border-primary/70 bg-primary/10 text-foreground"
+                            : "border-border text-foreground hover:border-ring"
                         }`}
                       >
                         {person.photo ? (
@@ -200,7 +200,7 @@ export function MoviesFiltersSidebar({
                               backgroundColor:
                                 avatarColors[index % avatarColors.length],
                             }}
-                            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white/90"
+                            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-foreground/90"
                           >
                             {initials(person.fullName)}
                           </span>
@@ -210,13 +210,13 @@ export function MoviesFiltersSidebar({
                     );
                   })}
                   {filteredPeople.length === 0 && (
-                    <p className="text-xs text-white/50">
+                    <p className="text-xs text-muted-foreground">
                       No cast members match that name.
                     </p>
                   )}
                 </div>
               ) : (
-                <p className="text-xs text-white/50">
+                <p className="text-xs text-muted-foreground">
                   Type an actor&apos;s name to search.
                 </p>
               )}
@@ -228,12 +228,12 @@ export function MoviesFiltersSidebar({
             </p>
           )}
           {!peopleError && people.length === 0 && (
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-muted-foreground">
               No cast members are available.
             </p>
           )}
           {filterPending && (
-            <div className="flex items-center gap-2 text-xs text-white/60">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
               Updating movie results...
             </div>
@@ -244,7 +244,7 @@ export function MoviesFiltersSidebar({
       <button
         type="button"
         onClick={onClearAll}
-        className="mt-7 flex min-h-[60px] w-full items-center justify-center gap-3 border border-white/20 text-base font-semibold text-white/75 transition hover:border-white/40 hover:text-white"
+        className="mt-7 flex min-h-[60px] w-full items-center justify-center gap-3 border border-border text-base font-semibold text-foreground/75 transition hover:border-ring hover:text-foreground"
       >
         <RotateCcw aria-hidden="true" className="size-4" />
         Clear all filters

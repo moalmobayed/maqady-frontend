@@ -2,7 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { EmptyState, ErrorState } from "@/components/ui";
-import type { Theater, TheatersLoadError } from "@/lib/theaters/types";
+import { useTheaters } from "@/lib/theaters/queries";
+import type {
+  Theater,
+  TheatersData,
+  TheatersLoadError,
+} from "@/lib/theaters/types";
 import { MotionReveal } from "@/components/home/motion-reveal";
 import { TheaterCard } from "./theater-card";
 import { TheatersFilters, type TheaterFilter, getFilteredTheaters } from "./theaters-filters";
@@ -12,19 +17,23 @@ const EMPTY_THEATERS: Theater[] = [];
 const EMPTY_THEATERS_DATA = { items: EMPTY_THEATERS, total: 0 };
 
 type TheatersPageProps = {
-  data: {
-    items: Theater[];
-    total: number;
-    totalHalls?: number;
-  } | null;
+  data: TheatersData | null;
   error: TheatersLoadError | null;
 };
 
 export function TheatersPage({ data, error }: TheatersPageProps) {
+  const query = useTheaters(data ?? undefined);
+  const pageData = query.data ?? data;
+  const queryError = query.error instanceof Error ? query.error.message : null;
+  const pageError = pageData
+    ? null
+    : queryError
+      ? { kind: "network" as const, message: queryError }
+      : error;
   const [filter, setFilter] = useState<TheaterFilter>("all");
-  const theaters = data?.items ?? EMPTY_THEATERS_DATA.items;
+  const theaters = pageData?.items ?? EMPTY_THEATERS_DATA.items;
   const hallCount =
-    data?.totalHalls ??
+    pageData?.totalHalls ??
     theaters.reduce((total, theater) => total + theater.hallCount, 0);
   const filteredTheaters = useMemo(
     () => getFilteredTheaters(theaters, filter),
@@ -50,15 +59,31 @@ export function TheatersPage({ data, error }: TheatersPageProps) {
           </p>
         </MotionReveal>
 
-        {error ? (
+        {queryError && pageData && (
+          <p
+            role="alert"
+            className="mt-8 border border-red-500/30 bg-red-500/5 p-4 text-sm text-red-200"
+          >
+            Showing the last loaded theater directory. {queryError}{" "}
+            <button
+              type="button"
+              className="underline"
+              onClick={() => void query.refetch()}
+            >
+              Try again
+            </button>
+          </p>
+        )}
+
+        {pageError ? (
           <div className="mt-10 max-w-2xl">
             <ErrorState
               title="Theaters are unavailable"
-              message={error.message}
+              message={pageError.message}
               action={
                 <button
                   type="button"
-                  onClick={() => window.location.reload()}
+                  onClick={() => void query.refetch()}
                   className="border border-primary px-4 py-2 text-sm font-semibold text-primary transition hover:bg-primary hover:text-primary-foreground"
                 >
                   Try again
@@ -66,7 +91,7 @@ export function TheatersPage({ data, error }: TheatersPageProps) {
               }
             />
           </div>
-        ) : (
+        ) : pageData ? (
           <>
             <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-y border-white/10 py-3">
               <TheatersFilters
@@ -75,7 +100,7 @@ export function TheatersPage({ data, error }: TheatersPageProps) {
                 onChange={setFilter}
               />
               <p className="text-xs uppercase tracking-[0.12em] text-white/45">
-                Showing {filteredTheaters.length} of {data?.total ?? 0}
+                Showing {filteredTheaters.length} of {pageData.total}
               </p>
             </div>
 
@@ -115,7 +140,11 @@ export function TheatersPage({ data, error }: TheatersPageProps) {
               {theaters.length > 0 && <TheaterMap theaters={theaters} />}
             </div>
           </>
-        )}
+        ) : query.isPending ? (
+          <p role="status" className="mt-10 text-sm text-white/55">
+            Loading theaters…
+          </p>
+        ) : null}
       </section>
     </main>
   );

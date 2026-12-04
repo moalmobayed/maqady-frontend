@@ -18,7 +18,11 @@ import {
 import { MediaImage } from "@/components/home/media-image";
 import { ErrorState } from "@/components/ui";
 import { MovieCard } from "@/components/movies/movie-card";
-import type { ImageAsset, Movie } from "@/lib/home/types";
+import {
+  useMovieDetails,
+  type MovieDetailsQueryData,
+} from "@/lib/movies/queries";
+import type { ImageAsset } from "@/lib/home/types";
 import type {
   MovieCredit,
   MovieDetails,
@@ -34,13 +38,6 @@ type GalleryItem = {
   image: ImageAsset | null;
   video: MovieVideo | null;
   photo: MoviePhoto | null;
-};
-
-type MovieDetailsPageProps = {
-  movie: MovieDetails;
-  showtimes: MovieShowtimes | null;
-  showtimesError: string | null;
-  similarMovies: Movie[];
 };
 
 function formatDate(value: string, options: Intl.DateTimeFormatOptions) {
@@ -396,8 +393,16 @@ function ShowtimesSection({
     null,
   );
 
+  const activeDate = showtimes?.days.some(
+    (day) => day.cinemaDate === selectedDate,
+  )
+    ? selectedDate
+    : showtimes?.days.find((day) => day.cinemaDate === showtimes.cinemaDate)
+        ?.cinemaDate ??
+      showtimes?.days.find((day) => day.showtimeCount > 0)?.cinemaDate ??
+      null;
   const activeDay =
-    showtimes?.days.find((day) => day.cinemaDate === selectedDate) ?? null;
+    showtimes?.days.find((day) => day.cinemaDate === activeDate) ?? null;
   const availableTheaters =
     activeDay?.theaters.filter((item) => item.showtimes.length > 0) ?? [];
   const activeTheater =
@@ -472,7 +477,7 @@ function ShowtimesSection({
             className="mb-5 grid grid-cols-4 gap-2 overflow-x-auto pb-2 sm:grid-cols-7"
           >
             {showtimes.days.map((day) => {
-              const active = day.cinemaDate === selectedDate;
+              const active = day.cinemaDate === activeDate;
               return (
                 <button
                   key={day.cinemaDate}
@@ -658,12 +663,13 @@ function ShowtimesSection({
 }
 
 export function MovieDetailsPage({
-  movie,
-  showtimes,
-  showtimesError,
-  similarMovies,
-}: MovieDetailsPageProps) {
-  const router = useRouter();
+  initialData,
+}: {
+  initialData: MovieDetailsQueryData;
+}) {
+  const query = useMovieDetails(initialData.movie.id, initialData);
+  const pageData = query.data ?? initialData;
+  const { movie, showtimes, showtimesError, similarMovies } = pageData;
   const movieDate = formatDate(movie.releaseDate, {
     month: "short",
     day: "numeric",
@@ -714,6 +720,21 @@ export function MovieDetailsPage({
 
   return (
     <main className="mx-auto w-full max-w-[1600px] flex-1 px-5 pb-16 pt-28 sm:px-8 sm:pt-32 lg:px-12">
+      {query.isError && (
+        <p
+          role="alert"
+          className="mb-5 border border-red-500/30 bg-red-500/5 p-4 text-sm text-red-200"
+        >
+          Showing the last loaded movie information. {query.error.message}{" "}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => void query.refetch()}
+          >
+            Try again
+          </button>
+        </p>
+      )}
       <nav aria-label="Breadcrumb" className="mb-5 text-xs text-white/50">
         <ol className="flex flex-wrap items-center gap-2">
           <li>
@@ -1133,7 +1154,7 @@ export function MovieDetailsPage({
         <ShowtimesSection
           showtimes={showtimes}
           error={showtimesError}
-          onRetry={() => router.refresh()}
+          onRetry={() => void query.refetch()}
         />
 
         {actors.length > 0 || groupedCredits.length > 0 ? (

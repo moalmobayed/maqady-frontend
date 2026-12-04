@@ -106,6 +106,7 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
     const email = formData.get("email");
     const password = formData.get("password");
     const fullName = formData.get("fullName");
+    const rememberMe = formData.get("rememberMe") === "on";
 
     if (
       typeof email !== "string" ||
@@ -134,7 +135,7 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
           body: JSON.stringify(
             isCreateAccount
               ? { fullName, email, password }
-              : { email, password },
+              : { email, password, rememberMe },
           ),
         },
       );
@@ -178,9 +179,11 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
       return;
     }
 
-    const customer = payload.customer;
-    if (!isRecord(customer) || typeof customer.fullName !== "string") {
-      console.error("Authentication success response did not include a customer.");
+    if (
+      (payload.kind !== "customer" && payload.kind !== "staff") ||
+      typeof payload.fullName !== "string"
+    ) {
+      console.error("Authentication success response did not say who signed in.");
       setFeedback(
         "The authentication service returned an unexpected response.",
       );
@@ -198,7 +201,8 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
         : "You have signed in successfully.",
       variant: "success",
     });
-    router.replace(returnTo ?? "/profile");
+    // Staff have no dashboard in this app yet (T29), and the profile page is customers only.
+    router.replace(payload.kind === "staff" ? "/" : (returnTo ?? "/profile"));
     router.refresh();
   }
 
@@ -364,6 +368,27 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
               </button>
             </div>
           </div>
+
+          {!isCreateAccount && (
+            <label
+              htmlFor="remember-me"
+              className="flex cursor-pointer items-center gap-3 text-sm text-white/80"
+            >
+              <input
+                id="remember-me"
+                name="rememberMe"
+                type="checkbox"
+                disabled={isSubmitting}
+                className="size-5 cursor-pointer accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              />
+              <span>
+                Remember me
+                <span className="block text-xs text-white/50">
+                  Stay signed in for 30 days. Leave unticked on a shared device.
+                </span>
+              </span>
+            </label>
+          )}
 
           <button
             type="submit"

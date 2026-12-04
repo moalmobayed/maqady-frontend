@@ -10,6 +10,7 @@ export async function POST(request: Request) {
     typeof parsed.body.email === "string" ? parsed.body.email.trim() : "";
   const password =
     typeof parsed.body.password === "string" ? parsed.body.password : "";
+  const rememberMe = parsed.body.rememberMe === true;
 
   if (!isValidEmail(email) || password.length === 0 || password.length > 1024) {
     return authJson(
@@ -18,13 +19,19 @@ export async function POST(request: Request) {
     );
   }
 
-  const result = await requestAuthSession("session", { email, password });
+  const result = await requestAuthSession("session", {
+    email,
+    password,
+    rememberMe,
+  });
   if (!result.ok) {
     return authJson({ message: result.message }, result.status);
   }
 
-  await setAuthSessionCookies(result.session);
+  const { session } = result;
+  await setAuthSessionCookies(session, rememberMe);
   return authJson({
-    customer: { fullName: result.session.customer.fullName },
+    kind: session.kind,
+    fullName: session.kind === "staff" ? session.staff.fullName : session.customer.fullName,
   });
 }

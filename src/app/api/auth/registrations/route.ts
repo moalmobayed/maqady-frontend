@@ -35,9 +35,15 @@ export async function POST(request: Request) {
     return authJson({ message: result.message }, result.status);
   }
 
-  await setAuthSessionCookies(result.session);
-  return authJson(
-    { customer: { fullName: result.session.customer.fullName } },
-    201,
-  );
+  const { session } = result;
+  if (session.kind !== "customer") {
+    return authJson(
+      { message: "The authentication service returned an unexpected response." },
+      502,
+    );
+  }
+
+  // A new account stays signed in, as the backend's registration session lasts 30 days.
+  await setAuthSessionCookies(session, true);
+  return authJson({ kind: session.kind, fullName: session.customer.fullName }, 201);
 }

@@ -12,19 +12,23 @@ type FeaturedHeroProps = {
   featured: FeaturedMovie[];
 };
 
-const HERO_SLIDE_DURATION_MS = 9000;
+const HERO_SLIDE_DURATION_MS = 12_000;
 
 function HeroVideo({ movie }: { movie: FeaturedMovie }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [autoplay, setAutoplay] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
+  const [origin, setOrigin] = useState<string | null>(null);
   const video = movie.heroVideo;
 
   useEffect(() => {
     const motionPreference = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     );
+    const originFrame = window.requestAnimationFrame(() => {
+      setOrigin(window.location.origin);
+    });
     const updateAutoplay = () => {
       const shouldAutoplay = !motionPreference.matches;
       setAutoplay(shouldAutoplay);
@@ -33,17 +37,11 @@ function HeroVideo({ movie }: { movie: FeaturedMovie }) {
 
     updateAutoplay();
     motionPreference.addEventListener("change", updateAutoplay);
-    return () => motionPreference.removeEventListener("change", updateAutoplay);
+    return () => {
+      window.cancelAnimationFrame(originFrame);
+      motionPreference.removeEventListener("change", updateAutoplay);
+    };
   }, []);
-
-  useEffect(() => {
-    const frame = frameRef.current;
-    if (!frame) return;
-
-    const embedUrl = new URL(frame.src);
-    embedUrl.searchParams.set("origin", window.location.origin);
-    frame.src = embedUrl.toString();
-  }, [autoplay]);
 
   if (!video) return null;
 
@@ -58,6 +56,7 @@ function HeroVideo({ movie }: { movie: FeaturedMovie }) {
     `/embed/${video.youtubeId}`,
     "https://www.youtube-nocookie.com",
   );
+  if (origin) embedUrl.searchParams.set("origin", origin);
   embedUrl.searchParams.set("autoplay", autoplay ? "1" : "0");
   embedUrl.searchParams.set("mute", "1");
   embedUrl.searchParams.set("controls", "0");
@@ -66,14 +65,16 @@ function HeroVideo({ movie }: { movie: FeaturedMovie }) {
 
   return (
     <>
-      <iframe
-        ref={frameRef}
-        title={`${movie.movie.title} — ${video.title}`}
-        src={embedUrl.toString()}
-        allow="autoplay; encrypted-media; picture-in-picture"
-        referrerPolicy="strict-origin-when-cross-origin"
-        className="featured-hero-video pointer-events-none absolute z-0 border-0"
-      />
+      {origin && (
+        <iframe
+          ref={frameRef}
+          title={`${movie.movie.title} — ${video.title}`}
+          src={embedUrl.toString()}
+          allow="autoplay; encrypted-media; picture-in-picture"
+          referrerPolicy="strict-origin-when-cross-origin"
+          className="featured-hero-video pointer-events-none absolute z-0 border-0"
+        />
+      )}
       <div className="pointer-events-auto absolute bottom-5 right-5 z-20 flex gap-2 sm:bottom-8 sm:right-8">
         <button
           type="button"

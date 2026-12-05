@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Suspense } from "react";
 import { CustomerFooter } from "@/components/home/customer-footer";
@@ -41,7 +41,10 @@ export const metadata: Metadata = {
     "Discover movies, explore cinemas, and reserve your seats with Maqady.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const isAdminRoute =
+    (await headers()).get("x-app-pathname")?.startsWith("/admin") ?? false;
+
   return (
     <html
       lang="en"
@@ -53,13 +56,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <ThemeProvider>
             <ToastProvider>
               <Suspense fallback={<CustomerHeader isAuthenticated={false} />}>
-                <HeaderWithAuthState />
+                {!isAdminRoute && <HeaderWithAuthState />}
               </Suspense>
-              <SignedOutToast />
+              {!isAdminRoute && <SignedOutToast />}
               <div className="flex flex-1 flex-col">{children}</div>
-              <Suspense fallback={<CustomerFooter cinemas={[]} />}>
-                <FooterWithCinemaData />
-              </Suspense>
+              {!isAdminRoute && (
+                <Suspense fallback={<CustomerFooter cinemas={[]} />}>
+                  <FooterWithCinemaData />
+                </Suspense>
+              )}
             </ToastProvider>
           </ThemeProvider>
         </QueryProvider>

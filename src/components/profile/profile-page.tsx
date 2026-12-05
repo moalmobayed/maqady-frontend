@@ -2,11 +2,11 @@ import Link from "next/link";
 import {
   CalendarDays,
   CreditCard,
-  LockKeyhole,
-  ShieldCheck,
   UserRound,
 } from "lucide-react";
 import { SignInLink } from "@/components/auth/sign-in-link";
+import { ChangePasswordForm } from "@/components/profile/change-password-form";
+import { ProfileDetailsForm } from "@/components/profile/profile-details-form";
 import { SignOutButton } from "@/components/profile/sign-out-button";
 import type { ProfileResult } from "@/lib/profile/service";
 
@@ -63,8 +63,6 @@ export function ProfilePage({ result }: ProfilePageProps) {
     month: "long",
     year: "numeric",
   }).format(new Date(customer.memberSince));
-  const fieldClassName =
-    "h-12 w-full border border-white/15 bg-[#14110f] px-4 text-sm text-white/75";
   const sectionHeadingClassName =
     "font-cinema-display border-b border-white/10 pb-3 text-2xl font-bold uppercase tracking-wide text-white";
 
@@ -124,64 +122,7 @@ export function ProfilePage({ result }: ProfilePageProps) {
             <h2 id="profile-details-heading" className={sectionHeadingClassName}>
               Your details
             </h2>
-            <p
-              id="profile-readonly-note"
-              className="mt-4 text-sm leading-6 text-white/50"
-            >
-              Profile editing is not available yet. These details come from your
-              account service.
-            </p>
-            <div className="mt-5 grid gap-5 sm:grid-cols-2">
-              <label className="space-y-2 text-xs font-semibold text-white/75">
-                <span>Full name</span>
-                <input
-                  type="text"
-                  value={customer.fullName}
-                  readOnly
-                  aria-describedby="profile-readonly-note"
-                  className={fieldClassName}
-                />
-              </label>
-              <label className="space-y-2 text-xs font-semibold text-white/75">
-                <span>Phone</span>
-                <input
-                  type="text"
-                  value={customer.phone ?? "Not provided"}
-                  readOnly
-                  aria-describedby="profile-readonly-note"
-                  className={fieldClassName}
-                />
-              </label>
-              <label className="space-y-2 text-xs font-semibold text-white/75 sm:col-span-2">
-                <span>Email</span>
-                <span className="relative block">
-                  <input
-                    type="email"
-                    value={customer.email}
-                    readOnly
-                    aria-describedby="profile-readonly-note"
-                    className={`${fieldClassName} pr-28`}
-                  />
-                  <span
-                    className={`absolute inset-y-0 right-3 inline-flex items-center gap-1.5 text-xs ${
-                      customer.emailVerified
-                        ? "text-emerald-400"
-                        : "text-white/45"
-                    }`}
-                  >
-                    <ShieldCheck aria-hidden="true" className="size-4" />
-                    {customer.emailVerified ? "Verified" : "Not verified"}
-                  </span>
-                </span>
-              </label>
-            </div>
-            <button
-              type="button"
-              disabled
-              className="mt-5 min-h-11 cursor-not-allowed bg-white/10 px-5 text-sm font-semibold text-white/40"
-            >
-              Save changes
-            </button>
+            <ProfileDetailsForm customer={customer} />
           </section>
 
           <section aria-labelledby="saved-cards-heading">
@@ -210,16 +151,7 @@ export function ProfilePage({ result }: ProfilePageProps) {
             <h2 id="change-password-heading" className={sectionHeadingClassName}>
               Change password
             </h2>
-            <div className="mt-5 flex items-start gap-4 border border-white/10 bg-white/[0.02] p-4 sm:p-5">
-              <LockKeyhole
-                aria-hidden="true"
-                className="mt-0.5 size-5 shrink-0 text-white/45"
-              />
-              <p className="text-sm leading-6 text-white/55">
-                Password changes are unavailable until the account service
-                provides a password-update endpoint.
-              </p>
-            </div>
+            <ChangePasswordForm />
           </section>
         </div>
       </div>

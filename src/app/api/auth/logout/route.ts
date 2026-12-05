@@ -3,7 +3,6 @@ import { authJson } from "@/lib/auth/http";
 import { clearAuthSessionCookies } from "@/lib/auth/session-cookies";
 import {
   ACCESS_TOKEN_COOKIE,
-  ACCOUNT_KIND_COOKIE,
   apiUrl,
 } from "@/lib/auth/session-tokens";
 
@@ -32,10 +31,7 @@ async function endBackendSession(): Promise<void> {
   const accessToken = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
   if (!accessToken) return;
 
-  const kind = cookieStore.get(ACCOUNT_KIND_COOKIE)?.value;
-  const endpoint = apiUrl(
-    kind === "staff" ? "admin/auth/sessions/current" : "auth/sessions/current",
-  );
+  const endpoint = apiUrl("auth/sessions/current");
   if (!endpoint) return;
 
   try {

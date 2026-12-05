@@ -6,9 +6,9 @@
 
 ## Page behavior
 
-- Verify the session against the profile endpoint on the server and on client
-  route entry. Redirect authenticated users to `/`; only show the
-  account-creation form when signed out.
+- Verify the session on the server and on client route entry. Redirect staff
+  to `/admin` and customers to `/`; only show the account-creation form when
+  signed out.
 - Share the account-access layout with `/login`; expose route links styled as
   the **Sign in** and **Create account** tabs.
 - Collect a required full name, valid email, and password. Use appropriate
@@ -41,5 +41,6 @@
 - [ ] Successful account creation returns to the safe same-origin page that
       initiated authentication.
 - [ ] Users with an active session are redirected away from `/register` to
-      `/`, including on browser history navigation; after signing out, they
-      can access the account-creation page again.
+      their workspace (`/admin` for staff, `/` for customers), including on
+      browser history navigation; after signing out, they can access the
+      account-creation page again.

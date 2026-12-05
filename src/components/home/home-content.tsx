@@ -7,6 +7,7 @@ import type { HomeData, HomeLoadError } from "@/lib/home/types";
 import { CinemaSection } from "./cinema-section";
 import { FeaturedHero } from "./featured-hero";
 import { GenreLinks } from "./genre-links";
+import HomePageSkeleton from "./home-page-skeleton";
 import { MovieSection } from "./movie-section";
 import { RetryHomeButton } from "./retry-home-button";
 import { ShowtimeTicker } from "./showtime-ticker";
@@ -123,11 +124,7 @@ export function HomeContent({ data, error }: HomeContentProps) {
           </main>
         </>
       ) : query.isPending ? (
-        <main className="flex flex-1 items-center justify-center px-5 pt-28">
-          <p role="status" className="text-sm text-white/55">
-            Loading cinema information…
-          </p>
-        </main>
+        <HomePageSkeleton />
       ) : (
         <main className="flex-1" />
       )}

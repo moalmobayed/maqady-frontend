@@ -58,6 +58,19 @@
   border-color: var(--border);
 }
 
+.font-semibold {
+  font-weight: 500;
+}
+
+.font-bold {
+  font-weight: 600;
+}
+
+.font-extrabold,
+.font-black {
+  font-weight: 700;
+}
+
 body {
   background-color: var(--background);
   color: var(--foreground);
@@ -75,6 +88,12 @@ body {
 }
 
 .font-cinema-display {
+  font-family: Impact, "Arial Narrow", "Liberation Sans Narrow",
+    var(--font-geist-sans), sans-serif;
+  font-stretch: condensed;
+}
+
+.font-admin-display {
   font-family: Impact, "Arial Narrow", "Liberation Sans Narrow",
     var(--font-geist-sans), sans-serif;
   font-stretch: condensed;
@@ -302,7 +321,7 @@ button:has(> svg:only-child):not([class^="bg-"]):not([class*=" bg-"]):focus-visi
   border-radius: 0;
   padding: 0 1.25rem;
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.04em;
   text-decoration: none;
   text-transform: uppercase;

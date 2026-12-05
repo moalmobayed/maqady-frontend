@@ -343,16 +343,22 @@ expiry handling. - Protected routes. - UI reference uses Sign In/Create
 Account tabs and suggests preserving a seat hold during sign-in.
 
 **Confirmed authentication endpoints** - `POST /auth/registrations` accepts
-`fullName`, `email`, and `password`; `POST /auth/sessions` accepts `email` and
-`password`. Both return access and refresh tokens with expiry timestamps and
-a customer record. The frontend proxies these requests through same-origin
-Route Handlers and stores tokens in HttpOnly cookies. Token refresh and
-protected-route endpoint behavior remain to be confirmed.
-Local sign-out clears the HttpOnly cookies; backend token revocation is not
-assumed without an endpoint contract. Successful sign-in or registration
-displays a toast and returns to the initiating same-origin page when
-available, otherwise the home page; reject external, auth, and API routes as
-return destinations.
+`fullName`, `email`, and `password`; `POST /auth/sessions` accepts `email`,
+`password`, and `rememberMe`; registration returns a customer session, while
+sign-in may return a customer or staff session. Both return access and refresh
+tokens with expiry timestamps. The frontend proxies these requests through
+same-origin Route Handlers and stores tokens in HttpOnly cookies.
+`DELETE /auth/sessions/current` ends the current backend session using the
+access token as a bearer token; local sign-out clears the HttpOnly cookies
+whether or not backend revocation succeeds. The request Proxy refreshes
+sessions and protects the admin workspace: only staff can use `/admin` and
+`/admin/*`; customers are redirected to `/`, and signed-out or unrecognized
+sessions are redirected to sign-in. Staff may also use customer-facing pages
+and customer APIs. Visiting `/login` while signed in redirects staff to
+`/admin` and customers to `/`. Signed-out visitors retain guest access to
+customer pages. Successful sign-in or registration displays a toast and
+returns to the initiating same-origin page when available, otherwise the home
+page; reject external, auth, and API routes as return destinations.
 
 **Acceptance criteria** - Invalid forms are not submitted. - Validation
 messages appear near relevant fields. - Protected routes require a valid
@@ -384,29 +390,40 @@ never store full card numbers or CVC in the application.
 
 **Confirmed API contract** - `GET /me` returns the authenticated customer's
 ID, name, email, phone, verification state, and member-since timestamp.
-The profile page uses the server-held access token and displays these
-values without sample-data fallbacks. Profile updates, password changes,
-and saved cards remain unavailable until their API contracts are provided.
-Sign out clears the local access and refresh cookies; remote token revocation
-is unavailable until a backend logout contract is provided.
+`PATCH /me` updates the customer's full name and returns the updated customer
+record. `PUT /me/password` accepts the current and new
+password. These requests use the server-held access token; the profile page
+displays returned data without sample-data fallbacks. Saved cards remain
+unavailable until a secure payment-provider contract is provided. Sign out
+requests backend revocation through `DELETE /auth/sessions/current` and clears
+the local access and refresh cookies.
 
 **Acceptance criteria** - The signed-in navigation links directly to
-`/profile`; signed-out users retain a Sign in link. - Sign out clears local
-auth cookies, redirects home, and shows confirmation. - Inputs are validated
-before submission. - Success and error feedback is clear. - Server controls
-editable fields and authorization. - Saved payment methods, if implemented,
-use a secure provider integration.
+`/profile`; signed-out users retain a Sign in link. - Sign out requests
+backend session revocation, clears local auth cookies, redirects home, and
+shows confirmation. - Profile updates submit the full name and display the
+customer record returned by the server. - Password changes submit
+the current and new passwords without exposing them in client-visible logs.
+- Inputs are validated before submission. - Success and error feedback is
+clear. - Server controls editable fields and authorization.
+- Saved payment methods, if implemented, use a secure provider integration.
 
 ### FR-12 --- Admin Overview (`/admin`)
 
-**UI and behavior** - Booking/revenue overview when supported by
-reliable data. - UI reference includes KPIs, revenue charts, revenue by
-theater, bookings/occupancy, top movies, and payment/status summaries. -
-Metrics must have defined data sources; do not fabricate values.
+**UI and behavior** - Provide a staff-only overview with KPIs, revenue
+charts, revenue by theater, payment summaries, formats, top movies,
+occupancy heatmap, tonight's schedule, and operational alerts. The current
+overview uses clearly labelled typed demo data until verified analytics
+endpoints are available; it must not imply that fixture metrics are live.
 
-**Acceptance criteria** - Only authorized admins can access the page. -
-Loading, Empty, and Error states are handled. - Metrics are derived from
-backend data and documented.
+**Acceptance criteria** - Only staff can access `/admin` and its sections;
+customers are redirected to `/`, and signed-out users to `/login`. Staff may
+use customer-facing pages and customer APIs; visiting `/login` redirects staff
+to `/admin`. Guests retain normal customer-site access. -
+Sign-in routes staff to `/admin` and customers to `/`. - Admin sign-out
+revokes the backend session, clears local cookies, and returns to `/login`. -
+Demo metrics are visibly identified and use the typed adapter so they can be
+replaced by verified analytics data.
 
 ### FR-13 --- Admin Theaters and Halls (`/admin/theaters`)
 

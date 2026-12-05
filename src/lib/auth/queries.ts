@@ -8,7 +8,11 @@ export const authKeys = {
 };
 
 export type AuthSessionPayload = {
-  authenticated: boolean;
+  authenticated: false;
+  kind: null;
+} | {
+  authenticated: true;
+  kind: "customer" | "staff";
 };
 
 export function useAuthSessionQuery() {
@@ -32,7 +36,16 @@ export function useAuthSessionQuery() {
       ) {
         throw new Error("The session service returned an invalid response.");
       }
-      return { authenticated: payload.authenticated };
+      if (!payload.authenticated) {
+        return { authenticated: false, kind: null };
+      }
+      if (
+        !("kind" in payload) ||
+        (payload.kind !== "customer" && payload.kind !== "staff")
+      ) {
+        throw new Error("The session service returned an invalid account kind.");
+      }
+      return { authenticated: true, kind: payload.kind };
     },
     staleTime: 60_000,
   });
@@ -103,8 +116,11 @@ export function useAuthMutation() {
       }
       return { kind: payload.kind, fullName: payload.fullName };
     },
-    onSuccess: () => {
-      queryClient.setQueryData(authKeys.session(), { authenticated: true });
+    onSuccess: (session) => {
+      queryClient.setQueryData(authKeys.session(), {
+        authenticated: true,
+        kind: session.kind,
+      });
     },
   });
 }

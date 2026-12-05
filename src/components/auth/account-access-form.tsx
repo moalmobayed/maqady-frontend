@@ -33,10 +33,12 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
 
   useEffect(() => {
     if (!isCheckingSession && sessionQuery.data?.authenticated) {
-      router.replace("/");
+      router.replace(
+        sessionQuery.data.kind === "staff" ? "/admin" : "/",
+      );
       router.refresh();
     }
-  }, [isCheckingSession, router, sessionQuery.data?.authenticated]);
+  }, [isCheckingSession, router, sessionQuery.data]);
 
   async function submitForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,8 +82,13 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
               : "You have signed in successfully.",
             variant: "success",
           });
-          // Staff have no dashboard in this app yet (T29), and the profile page is customers only.
-          router.replace(signedIn.kind === "staff" ? "/" : (returnTo ?? "/profile"));
+          const destination =
+            signedIn.kind === "staff"
+              ? "/admin"
+              : isCreateAccount
+                ? (returnTo ?? "/profile")
+                : "/";
+          router.replace(destination);
           router.refresh();
         },
         onError: (error) => {

@@ -14,7 +14,7 @@ export type TheaterOption = {
 export type TheaterOverview = TheaterOption & {
   revenue: number;
   tickets: number;
-  occupancy: number;
+  occupancy: number | null;
   averageTicket: number | null;
   onlineShare: number;
   paidAtCinemaShare: number;
@@ -31,16 +31,17 @@ export type AdminOverviewData = {
   kpis: {
     revenue: { value: number; change: number | null };
     ticketsSold: { value: number; change: number | null };
-    occupancy: { value: number; change: number | null };
-    averageTicket: { value: number; change: number | null };
-    counterShare: { value: number; change: number | null };
+    // Null when there is nothing to divide by (no seats on sale, no tickets, no revenue).
+    occupancy: { value: number | null; change: number | null };
+    averageTicket: { value: number | null; change: number | null };
+    counterShare: { value: number | null; change: number | null };
   };
   theaters: TheaterOverview[];
   revenueTrend: RevenueTrendPoint[];
   paymentMethods: {
     name: string;
     amount: number;
-    share: number;
+    share: number | null;
     color: string;
   }[];
   formats: { name: string; revenue: number }[];
@@ -166,6 +167,11 @@ function nullableNumber(value: unknown, path: string): number | null {
   return value === null ? null : number(value, path);
 }
 
+/** A 0–1 ratio as a percentage; null stays null (the backend sends null with nothing to divide by). */
+function nullablePercent(value: unknown, path: string): number | null {
+  return value === null || value === undefined ? null : number(value, path) * 100;
+}
+
 function nullableMoney(value: unknown, path: string): number | null {
   return value === null ? null : money(value, path);
 }
@@ -224,7 +230,7 @@ export function mapAdminOverviewResponse(value: unknown): AdminOverviewData {
         ...theater,
         revenue,
         tickets: number(item.ticketsSold, `${path}.ticketsSold`),
-        occupancy: number(item.occupancy, `${path}.occupancy`) * 100,
+        occupancy: nullablePercent(item.occupancy, `${path}.occupancy`),
         averageTicket: nullableMoney(
           item.averageTicket,
           `${path}.averageTicket`,
@@ -282,7 +288,7 @@ export function mapAdminOverviewResponse(value: unknown): AdminOverviewData {
           letter.toUpperCase(),
         ),
         amount: money(item.amount, `${path}.amount`),
-        share: number(item.share, `${path}.share`) * 100,
+        share: nullablePercent(item.share, `${path}.share`),
         color: paymentColors[method] ?? theaterColors[index % theaterColors.length],
       };
     },
@@ -430,18 +436,18 @@ export function mapAdminOverviewResponse(value: unknown): AdminOverviewData {
         change: nullableNumber(ticketsKpi.change, "kpis.ticketsSold.change"),
       },
       occupancy: {
-        value: number(occupancyKpi.value, "kpis.occupancy.value") * 100,
+        value: nullablePercent(occupancyKpi.value, "kpis.occupancy.value"),
         change: nullableNumber(occupancyKpi.change, "kpis.occupancy.change"),
       },
       averageTicket: {
-        value: money(averageTicketKpi.value, "kpis.averageTicket.value"),
+        value: nullableMoney(averageTicketKpi.value, "kpis.averageTicket.value"),
         change: nullableNumber(
           averageTicketKpi.change,
           "kpis.averageTicket.change",
         ),
       },
       counterShare: {
-        value: number(counterShareKpi.value, "kpis.counterShare.value") * 100,
+        value: nullablePercent(counterShareKpi.value, "kpis.counterShare.value"),
         change: nullableNumber(
           counterShareKpi.change,
           "kpis.counterShare.change",

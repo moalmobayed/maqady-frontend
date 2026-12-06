@@ -7,10 +7,16 @@ export type Theater = {
   openState: { isOpen: boolean; closesAt: string | null; nextOpensAt: string | null };
   mainPhone: { label: string; number: string } | null;
   hallCount: number; facilities: string[];
+  /** False while the theater's sales are paused: still listed, nothing to book. Older backends omit it (selling). */
+  salesOpen?: boolean;
   latitude: number | null; longitude: number | null;
   today: { cinemaDate: string; closed: boolean; opens: string | null; closes: string | null; closesNextDay: boolean; specialDateLabel: string | null } | null;
   weeklyHours?: WeeklyHour[];
 };
+/** Whether the theater sells tickets now; a missing flag (an older backend) means it does. */
+export function isSellingTheater(theater: Pick<Theater, "salesOpen">): boolean {
+  return theater.salesOpen !== false;
+}
 export type TheatersData = { items: Theater[]; total: number; totalHalls?: number; nextCursor: string | null };
 export type TheaterHall = { id: number; name: string; seatCount: number; wheelchairCount: number };
 export type TheaterPhoto = { id: number; kind?: string; caption: string | null; image: ImageAsset };
@@ -59,6 +65,7 @@ function isTheater(value: unknown): value is Theater {
     isString(value.city) && isString(value.address) && isImageAsset(value.cover) && isOpenState(value.openState) &&
     (value.postalCode === undefined || isNullableString(value.postalCode)) &&
     (value.mainPhone === null || (isRecord(value.mainPhone) && isString(value.mainPhone.label) && isString(value.mainPhone.number))) &&
+    (value.salesOpen === undefined || typeof value.salesOpen === "boolean") &&
     isNonNegativeInteger(value.hallCount) && Array.isArray(value.facilities) && value.facilities.every(isString) &&
     (value.latitude === null || typeof value.latitude === "number") && (value.longitude === null || typeof value.longitude === "number") &&
     isToday(value.today) &&

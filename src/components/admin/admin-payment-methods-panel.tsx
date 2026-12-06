@@ -9,6 +9,7 @@ import { AdminPanel } from "@/components/admin/admin-panel";
 import {
   formatCompactEgp,
   formatEgp,
+  formatPercent,
 } from "@/components/admin/overview-formatters";
 import type { AdminOverviewData } from "@/lib/admin/overview-data";
 
@@ -83,7 +84,7 @@ export function AdminPaymentMethodsPanel({
                 <span className="truncate">{method.name}</span>
               </span>
               <span className="whitespace-nowrap text-right text-stone-100">
-                {Math.round(method.share)}% · {formatCompactEgp(method.amount)}
+                {formatPercent(method.share)} · {formatCompactEgp(method.amount)}
               </span>
             </li>
           ))}

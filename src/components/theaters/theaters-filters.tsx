@@ -1,6 +1,6 @@
 "use client";
 
-import type { Theater } from "@/lib/theaters/types";
+import { isSellingTheater, type Theater } from "@/lib/theaters/types";
 
 export type TheaterFilter = "all" | "open" | "parking";
 
@@ -17,7 +17,7 @@ const filters: { value: TheaterFilter; label: string }[] = [
 ];
 
 function matchesFilter(theater: Theater, filter: TheaterFilter): boolean {
-  if (filter === "open") return theater.openState.isOpen;
+  if (filter === "open") return theater.openState.isOpen && isSellingTheater(theater);
   if (filter === "parking") {
     return theater.facilities.some((facility) =>
       ["free_parking", "valet_parking", "street_parking"].includes(facility),

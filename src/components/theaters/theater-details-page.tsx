@@ -10,7 +10,7 @@ import {
   useTheaterDetails,
   type TheaterDetailsQueryData,
 } from "@/lib/theaters/queries";
-import type { TheaterDetails } from "@/lib/theaters/types";
+import { isSellingTheater, type TheaterDetails } from "@/lib/theaters/types";
 
 const facilityLabels: Record<string, string> = {
   wheelchair_access: "Wheelchair access", free_parking: "Free parking",
@@ -37,6 +37,7 @@ function dateTabParts(value: string) {
 }
 
 function status(theater: TheaterDetails) {
+  if (!isSellingTheater(theater)) return "Not selling tickets now";
   if (theater.openState.isOpen) {
     const time = theater.openState.closesAt ? formatCinemaTime(theater.openState.closesAt) : "";
     return time ? `Open now · until ${time}` : "Open now";
@@ -122,7 +123,7 @@ export function TheaterDetailsPage({
           <Link href="/theaters" className="mb-6 text-xs font-semibold text-white/70 hover:text-primary">← All theaters</Link>
           <p className="text-xs uppercase tracking-[0.18em] text-primary">{theater.district}, {theater.city}</p>
           <h1 className="mt-3 max-w-5xl font-cinema-display text-5xl uppercase leading-[0.9] tracking-tight sm:text-7xl lg:text-8xl">{theater.name}</h1>
-          <div className="mt-5 flex flex-wrap items-center gap-3 text-sm text-white/75"><span className="flex items-center gap-2"><MapPin className="size-4" />{theater.address}</span><span className="border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-emerald-300">{status(theater)}</span></div>
+          <div className="mt-5 flex flex-wrap items-center gap-3 text-sm text-white/75"><span className="flex items-center gap-2"><MapPin className="size-4" />{theater.address}</span><span className={`border px-3 py-1 ${isSellingTheater(theater) ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-amber-500/30 bg-amber-500/10 text-amber-300"}`}>{status(theater)}</span></div>
           <div className="mt-6 flex flex-wrap gap-2">
             {directions && <a href={directions} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 bg-primary px-4 py-3 text-sm font-bold text-primary-foreground hover:bg-accent"><Navigation className="size-4" />Get directions</a>}
             {theater.phones[0]?.number && <a href={`tel:${theater.phones[0].number}`} className="inline-flex items-center gap-2 border border-white/25 px-4 py-3 text-sm font-semibold hover:border-white/60"><Phone className="size-4" />Call box office</a>}
@@ -214,7 +215,7 @@ export function TheaterDetailsPage({
           <h2 className="font-cinema-display text-5xl uppercase leading-none sm:text-7xl">Showtimes here</h2>
           {selectedDay && <span className="text-xs text-white/45">{selectedDay.movies.length} {selectedDay.movies.length === 1 ? "film" : "films"} on {dateLabel(selectedDay.cinemaDate)}</span>}
         </div>
-        {showtimesError ? <div className="mt-5"><ErrorState title="Showtimes are unavailable" message={showtimesError} action={<button type="button" onClick={() => void query.refetch()} className="border border-primary px-4 py-2 text-sm text-primary">Try again</button>} /></div> : showtimes ? <>
+        {!isSellingTheater(theater) ? <div className="mt-5"><EmptyState title="Not selling tickets right now" description="Ticket sales at this cinema are paused for now. Check back soon, or pick another Maqady cinema." /></div> : showtimesError ? <div className="mt-5"><ErrorState title="Showtimes are unavailable" message={showtimesError} action={<button type="button" onClick={() => void query.refetch()} className="border border-primary px-4 py-2 text-sm text-primary">Try again</button>} /></div> : showtimes ? <>
           <div className="mt-0 flex overflow-x-auto border-b border-white/10">
             {showtimes.days.map((day) => {
               const parts = dateTabParts(day.cinemaDate);

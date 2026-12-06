@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { MediaImage } from "@/components/home/media-image";
 import { formatCinemaTime } from "@/lib/home/cinema-time";
-import type { Theater } from "@/lib/theaters/types";
+import { isSellingTheater, type Theater } from "@/lib/theaters/types";
 import { theaterHref } from "@/lib/slugs";
 
 const facilityLabels: Record<string, string> = {
@@ -24,6 +24,7 @@ const facilityLabels: Record<string, string> = {
 };
 
 function getStatusLabel(theater: Theater): string {
+  if (!isSellingTheater(theater)) return "Not selling tickets now";
   if (theater.openState.isOpen) {
     const closesAt = theater.openState.closesAt
       ? formatCinemaTime(theater.openState.closesAt)
@@ -47,6 +48,17 @@ export function TheaterCard({ theater }: { theater: Theater }) {
     .map((facility) => facilityLabels[facility])
     .filter((facility): facility is string => Boolean(facility));
   const directionsHref = getDirectionsHref(theater);
+  const selling = isSellingTheater(theater);
+  const badgeTone = !selling
+    ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+    : theater.openState.isOpen
+      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+      : "border-white/15 bg-white/5 text-white/55";
+  const dotTone = !selling
+    ? "bg-amber-400"
+    : theater.openState.isOpen
+      ? "bg-emerald-400"
+      : "bg-white/35";
 
   return (
     <article className="grid overflow-hidden border border-[#302b28] bg-[#151313] transition hover:border-[#4a403a] hover:shadow-xl hover:shadow-black/30 sm:grid-cols-[14rem_minmax(0,1fr)] lg:grid-cols-[16rem_minmax(0,1fr)]">
@@ -80,18 +92,9 @@ export function TheaterCard({ theater }: { theater: Theater }) {
             </p>
           </div>
           <span
-            className={`inline-flex shrink-0 items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold tracking-wide ${
-              theater.openState.isOpen
-                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                : "border-white/15 bg-white/5 text-white/55"
-            }`}
+            className={`inline-flex shrink-0 items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold tracking-wide ${badgeTone}`}
           >
-            <span
-              aria-hidden="true"
-              className={`size-1.5 rounded-full ${
-                theater.openState.isOpen ? "bg-emerald-400" : "bg-white/35"
-              }`}
-            />
+            <span aria-hidden="true" className={`size-1.5 rounded-full ${dotTone}`} />
             {getStatusLabel(theater)}
           </span>
         </div>
@@ -147,7 +150,7 @@ export function TheaterCard({ theater }: { theater: Theater }) {
             href={theaterHref(theater)}
             className="inline-flex items-center gap-2 bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground transition hover:bg-accent"
           >
-            Showtimes & info <span aria-hidden="true">→</span>
+            {selling ? "Showtimes & info" : "Cinema info"} <span aria-hidden="true">→</span>
           </Link>
           {directionsHref && (
             <a

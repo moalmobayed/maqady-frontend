@@ -28,6 +28,7 @@ import { AdminTopMoviesPanel } from "@/components/admin/admin-top-movies-panel";
 import {
   formatChange,
   formatEgp,
+  formatPercent,
   getRangeLabel,
 } from "@/components/admin/overview-formatters";
 import {
@@ -173,21 +174,24 @@ export function AdminOverview() {
     },
     {
       label: "Occupancy",
-      value: `${Math.round(data.kpis.occupancy.value)}%`,
+      value: formatPercent(data.kpis.occupancy.value),
       detail: formatChange(data.kpis.occupancy.change),
       icon: Gauge,
       tone: changeTone(data.kpis.occupancy.change),
     },
     {
       label: "Avg. ticket",
-      value: formatEgp(data.kpis.averageTicket.value),
+      value:
+        data.kpis.averageTicket.value === null
+          ? "—"
+          : formatEgp(data.kpis.averageTicket.value),
       detail: formatChange(data.kpis.averageTicket.change),
       icon: Banknote,
       tone: changeTone(data.kpis.averageTicket.change),
     },
     {
       label: "Counter share",
-      value: `${Math.round(data.kpis.counterShare.value)}%`,
+      value: formatPercent(data.kpis.counterShare.value),
       detail: formatChange(data.kpis.counterShare.change),
       icon: Landmark,
       tone: changeTone(data.kpis.counterShare.change),
@@ -208,9 +212,9 @@ export function AdminOverview() {
       ["Cinema", theaterScope],
       ["Revenue", data.kpis.revenue.value],
       ["Tickets sold", data.kpis.ticketsSold.value],
-      ["Occupancy", `${Math.round(data.kpis.occupancy.value)}%`],
-      ["Average ticket", data.kpis.averageTicket.value],
-      ["Counter share", `${Math.round(data.kpis.counterShare.value)}%`],
+      ["Occupancy", formatPercent(data.kpis.occupancy.value)],
+      ["Average ticket", data.kpis.averageTicket.value ?? "—"],
+      ["Counter share", formatPercent(data.kpis.counterShare.value)],
       ...selectedTheaters.map((theater) => [
         `${theater.name} revenue`,
         theater.revenue,

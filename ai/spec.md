@@ -398,8 +398,9 @@ unavailable until a secure payment-provider contract is provided. Sign out
 requests backend revocation through `DELETE /auth/sessions/current` and clears
 the local access and refresh cookies.
 
-**Acceptance criteria** - The signed-in navigation links directly to
-`/profile`; signed-out users retain a Sign in link. - Sign out requests
+**Acceptance criteria** - Customer navigation links signed-in customers to
+`/profile`; staff see a Dashboard link to `/admin`; signed-out users retain a
+Sign in link. - Sign out requests
 backend session revocation, clears local auth cookies, redirects home, and
 shows confirmation. - Profile updates submit the full name and display the
 customer record returned by the server. - Password changes submit
@@ -434,8 +435,8 @@ replaced by verified analytics data.
 
 ### FR-14 --- Admin Movies (`/admin/movies`)
 
-- Create, view, update, archive/delete movies according to agreed
-  policy.
+- Create, view, update, and archive movies. Permanent deletion is not in
+  the approved scope.
 - Manage genre relationships and available movie metadata.
 - Validate forms and report operation success/failure.
 

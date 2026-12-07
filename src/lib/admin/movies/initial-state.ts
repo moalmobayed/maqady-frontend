@@ -1,0 +1,42 @@
+import type { AdminMovieEditorState } from "./types";
+
+export function createBlankAdminMovie(): AdminMovieEditorState {
+  return {
+    id: null,
+    publicSlug: "",
+    title: "",
+    status: "draft",
+    runtimeMinutes: "",
+    releaseDate: "",
+    ageRating: "",
+    language: "",
+    country: "",
+    productionCompany: "",
+    budgetLabel: "",
+    filmingLocations: "",
+    rating: "",
+    ratingSource: "",
+    synopsis: "",
+    genres: [],
+    artworkTone: "ocean",
+    poster: null,
+    photoCount: 0,
+    videoCount: 0,
+    creditCount: 0,
+    showtimeCount: null,
+    dataAvailability: "local-draft",
+    posterFileName: null,
+    backdropFileName: null,
+    videos: [],
+    photos: [],
+    credits: [],
+    showtimes: [],
+    publishing: {
+      featureInHomeCarousel: false,
+      heroVideoId: "",
+      ticketsOnSaleFrom: "",
+      hideAfter: "",
+    },
+    lastEditedAt: "Just now",
+  };
+}

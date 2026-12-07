@@ -1,6 +1,13 @@
 "use client";
 
-import { ArrowRight, LoaderCircle, Search, UserRound, X } from "lucide-react";
+import {
+  ArrowRight,
+  LayoutDashboard,
+  LoaderCircle,
+  Search,
+  UserRound,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
@@ -76,11 +83,13 @@ function CurrentNavigationLinks({
 
 function AccountNavigationLink({
   isAuthenticated,
+  isStaff,
   pathname,
   onNavigate,
   className,
 }: {
   isAuthenticated: boolean;
+  isStaff: boolean;
   pathname: string;
   onNavigate?: () => void;
   className: string;
@@ -91,21 +100,29 @@ function AccountNavigationLink({
 
   return (
     <Link
-      href="/profile"
+      href={isStaff ? "/admin" : "/profile"}
       onClick={onNavigate}
-      aria-current={pathname === "/profile" ? "page" : undefined}
+      aria-current={
+        pathname === (isStaff ? "/admin" : "/profile") ? "page" : undefined
+      }
       className={className}
     >
-      <UserRound aria-hidden="true" className="size-4" />
-      <span>Profile</span>
+      {isStaff ? (
+        <LayoutDashboard aria-hidden="true" className="size-4" />
+      ) : (
+        <UserRound aria-hidden="true" className="size-4" />
+      )}
+      <span>{isStaff ? "Dashboard" : "Profile"}</span>
     </Link>
   );
 }
 
 export function CustomerHeader({
   isAuthenticated,
+  isStaff,
 }: {
   isAuthenticated: boolean;
+  isStaff: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -239,6 +256,8 @@ export function CustomerHeader({
     router.replace(`/movies?q=${encodeURIComponent(query)}`);
   }
 
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) return null;
+
   return (
     <header className="fixed inset-x-0 top-0 z-30 border-b border-white/10 bg-gradient-to-b from-black/75 to-black/10 text-white backdrop-blur-md">
       <MotionReveal className="mx-auto w-full max-w-[1800px]">
@@ -271,6 +290,7 @@ export function CustomerHeader({
           </Suspense>
           <AccountNavigationLink
             isAuthenticated={isAuthenticated}
+            isStaff={isStaff}
             pathname={pathname}
             onNavigate={() => setMenuOpen(false)}
             className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-white/80 transition hover:text-white md:hidden"
@@ -290,6 +310,7 @@ export function CustomerHeader({
           </button>
           <AccountNavigationLink
             isAuthenticated={isAuthenticated}
+            isStaff={isStaff}
             pathname={pathname}
             className="hidden items-center gap-2 rounded-md bg-primary px-4 py-2 text-xs font-bold uppercase tracking-wider text-primary-foreground transition hover:bg-accent md:inline-flex"
           />

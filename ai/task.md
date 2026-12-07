@@ -218,14 +218,14 @@
   - **Done when:** only authorized admins can access the page and
     metrics have defined data sources.
 - [ ] **T30 --- Implement Admin Movies (`/admin/movies`)**
-  - Create/read/update/archive movies; permanent deletion is not in the
-    approved scope.
+  - Create/read/update/archive/delete movies with confirmation for
+    permanent deletion.
   - Validate forms and show success/error feedback.
   - **Done when:** only authorized admins can mutate movie data through
     the agreed API. List and detail reads are API-backed, and new draft
-    creation, editable movie details/status, and bulk archive use their
-    documented endpoints. The task remains open for other editor mutations
-    that are still local previews.
+    creation, editable movie details/status, bulk archive, and confirmed
+    permanent deletion use their documented endpoints. The task remains open
+    for other editor mutations that are still local previews.
 - [ ] **T31 --- Implement Admin People (`/admin/people`)**
   - Manage actors/directors/writers/crew roles where in scope.
   - **Done when:** permissions are enforced and data validation

@@ -10,6 +10,7 @@ import {
   AdminMovieArchiveError,
   useAdminMoviesInfinite,
   useArchiveAdminMovies,
+  useDeleteAdminMovie,
 } from "@/lib/admin/movies/client-queries";
 import {
   filterAdminMovies,
@@ -32,10 +33,13 @@ export function AdminMoviesList() {
   const searchParams = useSearchParams();
   const showToast = useToast();
   const archiveMutation = useArchiveAdminMovies();
+  const deleteMutation = useDeleteAdminMovie();
   const archiveSubmissionInProgress = useRef(false);
+  const deleteSubmissionInProgress = useRef(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [archivedIdsInView, setArchivedIdsInView] = useState<string[]>([]);
-  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [deletedIdsInView, setDeletedIdsInView] = useState<string[]>([]);
+  const [requestError, setRequestError] = useState<string | null>(null);
   const [archiveRequest, setArchiveRequest] = useState<{
     ids: string[];
     source: "delete" | "archive";
@@ -68,19 +72,28 @@ export function AdminMoviesList() {
   }
 
   const catalogMovies = pages.flatMap((page) => page.items);
+  const deletedIdsInCatalog = new Set(
+    deletedIdsInView.filter((id) =>
+      catalogMovies.some((movie) => movie.id === id),
+    ),
+  );
+  const loadedMovies = catalogMovies.filter(
+    (movie) => !deletedIdsInCatalog.has(movie.id),
+  );
   const archivedInView = new Set(archivedIdsInView);
-  const movies = catalogMovies.map((movie) =>
+  const movies = loadedMovies.map((movie) =>
     archivedInView.has(movie.id) && movie.status !== "archived"
       ? { ...movie, status: "archived" as const }
       : movie,
   );
+  const total = Math.max(0, firstPage.total - deletedIdsInCatalog.size);
   const requestedStatus = searchParams.get("status");
   const activeStatus: AdminMovieStatusFilter =
     requestedStatus === "all" || isAdminMovieStatus(requestedStatus)
       ? requestedStatus
       : "all";
   const counts: Record<AdminMovieStatusFilter, number> = {
-    all: firstPage.total,
+    all: total,
     now_showing: firstPage.statusCounts.nowShowing,
     coming_soon: firstPage.statusCounts.comingSoon,
     draft: firstPage.statusCounts.draft,
@@ -92,6 +105,17 @@ export function AdminMoviesList() {
     if (original && original.status !== "archived") {
       counts[original.status] = Math.max(0, counts[original.status] - 1);
       counts.archived += 1;
+    }
+  }
+
+  for (const id of deletedIdsInCatalog) {
+    const original = catalogMovies.find((movie) => movie.id === id);
+    if (original) {
+      const status =
+        archivedInView.has(id) && original.status !== "archived"
+          ? "archived"
+          : original.status;
+      counts[status] = Math.max(0, counts[status] - 1);
     }
   }
 
@@ -160,7 +184,7 @@ export function AdminMoviesList() {
       return;
     }
     archiveSubmissionInProgress.current = true;
-    setArchiveError(null);
+    setRequestError(null);
     try {
       const result = await archiveMutation.mutateAsync(
         archiveRequest.ids.map(Number),
@@ -206,16 +230,62 @@ export function AdminMoviesList() {
           : error instanceof Error
             ? error.message
             : "We couldn't archive the selected movies. Please try again.";
-      setArchiveError(message);
+      setRequestError(message);
     } finally {
       archiveSubmissionInProgress.current = false;
     }
   }
 
+  async function confirmDelete() {
+    if (
+      !archiveRequest ||
+      archiveRequest.source !== "delete" ||
+      archiveRequest.ids.length !== 1 ||
+      deleteMutation.isPending ||
+      deleteSubmissionInProgress.current
+    ) {
+      return;
+    }
+
+    const movieId = Number(archiveRequest.ids[0]);
+    if (!Number.isSafeInteger(movieId) || movieId <= 0) {
+      setRequestError("This movie has an invalid ID and could not be deleted.");
+      return;
+    }
+
+    deleteSubmissionInProgress.current = true;
+    setRequestError(null);
+    try {
+      await deleteMutation.mutateAsync(movieId);
+      const deletedId = String(movieId);
+      setDeletedIdsInView((current) => [...new Set([...current, deletedId])]);
+      setSelectedIds((current) => current.filter((id) => id !== deletedId));
+      setArchiveRequest(null);
+      showToast({
+        title: "Movie deleted",
+        message: `${archiveTitle} was permanently deleted.`,
+        variant: "success",
+      });
+    } catch (error) {
+      setRequestError(
+        error instanceof Error
+          ? error.message
+          : "We couldn't delete this movie. Please try again.",
+      );
+    } finally {
+      deleteSubmissionInProgress.current = false;
+    }
+  }
+
   function closeArchiveRequest() {
-    if (archiveMutation.isPending || archiveSubmissionInProgress.current) return;
+    if (
+      archiveMutation.isPending ||
+      deleteMutation.isPending ||
+      archiveSubmissionInProgress.current ||
+      deleteSubmissionInProgress.current
+    ) return;
     setArchiveRequest(null);
-    setArchiveError(null);
+    setRequestError(null);
   }
 
   function clearFilters() {
@@ -226,7 +296,7 @@ export function AdminMoviesList() {
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-5">
       <AdminMoviePrototypeNotice />
-      <AdminMoviesListHeader total={firstPage.total} />
+      <AdminMoviesListHeader total={total} />
       <AdminMoviesListFilters
         query={query}
         activeStatus={activeStatus}
@@ -248,7 +318,7 @@ export function AdminMoviesList() {
           <button
             type="button"
             onClick={() => {
-              setArchiveError(null);
+              setRequestError(null);
               setArchiveRequest({ ids: selectedIds, source: "archive" })
             }}
             className="inline-flex min-h-8 items-center gap-2 border border-white/15 px-3 text-xs font-medium text-stone-100 hover:border-orange-400/60"
@@ -266,9 +336,9 @@ export function AdminMoviesList() {
           hasNextPage={Boolean(moviesQuery.hasNextPage)}
           onToggleVisibleSelection={toggleVisibleSelection}
           onToggleMovieSelection={toggleMovieSelection}
-          onArchive={(ids) =>
+          onDelete={(ids) =>
             {
-              setArchiveError(null);
+              setRequestError(null);
               setArchiveRequest({ ids, source: "delete" });
             }
           }
@@ -276,8 +346,8 @@ export function AdminMoviesList() {
         />
         <AdminMoviesListPagination
           matches={filteredMovies.length}
-          loaded={catalogMovies.length}
-          total={firstPage.total}
+          loaded={loadedMovies.length}
+          total={total}
           hasNextPage={Boolean(moviesQuery.hasNextPage)}
           isLoadingMore={moviesQuery.isFetchingNextPage}
           pageError={
@@ -304,9 +374,9 @@ export function AdminMoviesList() {
         intent="danger"
         pending={archiveMutation.isPending}
       >
-        {archiveError && (
+        {requestError && (
           <p role="alert" className="mt-4 text-sm text-red-300">
-            {archiveError}
+            {requestError}
           </p>
         )}
       </ConfirmationDialog>
@@ -315,42 +385,36 @@ export function AdminMoviesList() {
         open={isDeleteRequest}
         onClose={closeArchiveRequest}
         title={`Delete ${archiveTitle}?`}
-        description={`Permanent deletion is unavailable. Archive ${
-          archiveRequest?.ids.length === 1 ? "this movie" : "these movies"
-        } to hide ${
-          archiveRequest?.ids.length === 1 ? "it" : "them"
-        } from active listings while keeping ${
-          archiveRequest?.ids.length === 1 ? "its" : "their"
-        } ${archiveRequest?.ids.length === 1 ? "record" : "records"} and history.`}
+        description={`Archive the movie to keep its record and history, or permanently delete ${archiveTitle}. Permanent deletion cannot be undone.`}
         size="md"
         variant="admin"
       >
-        {archiveError && (
+        {requestError && (
           <p role="alert" className="mb-4 text-sm text-red-300">
-            {archiveError}
+            {requestError}
           </p>
         )}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
           <button
             type="button"
             onClick={confirmArchive}
-            disabled={archiveMutation.isPending}
+            disabled={archiveMutation.isPending || deleteMutation.isPending}
             className="min-h-12 bg-[#f2601e] px-4 text-sm font-bold text-[#0d0b0a] hover:bg-[#ff7a3d] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {archiveMutation.isPending ? "Archiving..." : "Archive instead"}
           </button>
           <button
             type="button"
-            disabled
-            title="Permanent deletion is not available in this preview."
-            className="min-h-12 cursor-not-allowed bg-[#292420] px-4 text-sm font-semibold text-stone-500"
+            onClick={confirmDelete}
+            disabled={archiveMutation.isPending || deleteMutation.isPending}
+            className="min-h-12 bg-red-600 px-4 text-sm font-bold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Delete permanently
+            {deleteMutation.isPending ? "Deleting..." : "Delete permanently"}
           </button>
           <button
             type="button"
             onClick={closeArchiveRequest}
-            disabled={archiveMutation.isPending}
+            disabled={archiveMutation.isPending || deleteMutation.isPending}
             className="min-h-12 px-4 text-sm text-stone-300 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 sm:ml-auto"
           >
             Cancel

@@ -1,4 +1,5 @@
 import {
+  deleteAdminMovie,
   getAdminMovieDetails,
   updateAdminMovie,
 } from "@/lib/admin/movies/service";
@@ -22,6 +23,33 @@ export async function GET(_request: Request, { params }: RouteContext) {
   }
 
   return Response.json(result.movie, {
+    headers: { "cache-control": "no-store" },
+  });
+}
+
+export async function DELETE(_request: Request, { params }: RouteContext) {
+  const { movieId } = await params;
+  const numericMovieId = Number(movieId);
+  if (
+    !/^[1-9]\d*$/.test(movieId) ||
+    !Number.isSafeInteger(numericMovieId)
+  ) {
+    return Response.json({ message: "Invalid movie ID." }, { status: 400 });
+  }
+
+  const result = await deleteAdminMovie(numericMovieId);
+  if (!result.ok) {
+    return Response.json(
+      { message: result.message },
+      {
+        status: result.status,
+        headers: { "cache-control": "no-store" },
+      },
+    );
+  }
+
+  return new Response(null, {
+    status: 204,
     headers: { "cache-control": "no-store" },
   });
 }

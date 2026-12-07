@@ -109,6 +109,7 @@ export function AdminOverview() {
     queryKey: ["admin-overview", periodValues[range], theaterFilter],
     queryFn: () => fetchAdminOverview(range, theaterFilter),
     staleTime: 30_000,
+    placeholderData: (previousData) => previousData,
   });
 
   if (query.isPending) {
@@ -233,11 +234,6 @@ export function AdminOverview() {
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-5">
-      {query.isFetching && (
-        <p role="status" className="text-right text-xs text-stone-400">
-          Updating overview…
-        </p>
-      )}
       {query.isError && (
         <p role="alert" className="text-sm text-rose-200">
           The latest overview refresh failed. Showing the last loaded data.

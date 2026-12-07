@@ -220,6 +220,83 @@ export async function archiveAdminMovies(
   return { ok: true, data: responseBody };
 }
 
+export type AdminMovieDeleteServiceResult =
+  | { ok: true }
+  | { ok: false; status: number; message: string };
+
+export async function deleteAdminMovie(
+  movieId: number,
+): Promise<AdminMovieDeleteServiceResult> {
+  const accessToken = (await cookies()).get(ACCESS_TOKEN_COOKIE)?.value;
+  if (!accessToken) {
+    return {
+      ok: false,
+      status: 401,
+      message: "Your staff session has expired. Please sign in again.",
+    };
+  }
+
+  const endpoint = apiUrl(`admin/movies/${movieId}`);
+  if (!endpoint) {
+    return {
+      ok: false,
+      status: 500,
+      message: "The movies service is not configured correctly.",
+    };
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "DELETE",
+      cache: "no-store",
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${accessToken}`,
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    console.error("Admin movie delete request failed:", error);
+    return {
+      ok: false,
+      status: 502,
+      message: "We couldn't reach the movies service. Please try again.",
+    };
+  }
+
+  if (!response.ok) {
+    let responseBody: unknown = null;
+    try {
+      responseBody = await response.json();
+    } catch {
+      responseBody = null;
+    }
+
+    console.error("Admin movie delete API returned an unsuccessful response:", {
+      status: response.status,
+      requestId: response.headers.get("x-request-id"),
+    });
+    const body = isRecord(responseBody) ? responseBody : null;
+    const apiError = body && isRecord(body.error) ? body.error : body;
+    const message =
+      apiError && typeof apiError.message === "string"
+        ? apiError.message
+        : response.status === 401 || response.status === 403
+          ? "Your staff session is not authorized to delete movies."
+          : response.status === 404
+            ? "This movie could not be found."
+            : "The movies service couldn't delete this movie. Please try again.";
+    return {
+      ok: false,
+      status: response.status >= 500 ? 502 : response.status,
+      message,
+    };
+  }
+
+  return { ok: true };
+}
+
 export async function getAdminMovieDetails(
   movieId: string,
   expectedSlug?: string,

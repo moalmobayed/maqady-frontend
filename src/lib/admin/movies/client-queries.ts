@@ -194,6 +194,48 @@ export function useArchiveAdminMovies() {
   });
 }
 
+async function deleteAdminMovie(movieId: number): Promise<void> {
+  const response = await fetch(
+    `/api/admin/movies/${encodeURIComponent(String(movieId))}`,
+    {
+      method: "DELETE",
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: { accept: "application/json" },
+    },
+  );
+
+  let result: unknown = null;
+  try {
+    result = await response.json();
+  } catch {
+    result = null;
+  }
+
+  if (!response.ok) {
+    const message =
+      typeof result === "object" &&
+      result !== null &&
+      "message" in result &&
+      typeof result.message === "string"
+        ? result.message
+        : response.status === 404
+          ? "This movie could not be found."
+          : "We couldn't delete this movie. Please try again.";
+    throw new Error(message);
+  }
+}
+
+export function useDeleteAdminMovie() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: deleteAdminMovie,
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: adminMovieKeys.list }),
+  });
+}
+
 type CreateAdminMovieInput = {
   payload: AdminMovieCreatePayload;
   idempotencyKey: string;

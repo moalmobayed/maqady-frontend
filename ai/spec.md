@@ -435,8 +435,8 @@ replaced by verified analytics data.
 
 ### FR-14 --- Admin Movies (`/admin/movies`)
 
-- Create, view, update, and archive movies. Permanent deletion is not in
-  the approved scope.
+- Create, view, update, archive, and permanently delete movies.
+- Require explicit confirmation before permanent deletion.
 - Manage genre relationships and available movie metadata.
 - Validate forms and report operation success/failure.
 

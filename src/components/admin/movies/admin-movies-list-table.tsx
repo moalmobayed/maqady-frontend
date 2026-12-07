@@ -29,7 +29,7 @@ export function AdminMoviesListTable({
   hasNextPage,
   onToggleVisibleSelection,
   onToggleMovieSelection,
-  onArchive,
+  onDelete,
   onClearFilters,
 }: {
   movies: AdminMovieListItem[];
@@ -37,7 +37,7 @@ export function AdminMoviesListTable({
   hasNextPage: boolean;
   onToggleVisibleSelection: () => void;
   onToggleMovieSelection: (id: string) => void;
-  onArchive: (ids: string[]) => void;
+  onDelete: (ids: string[]) => void;
   onClearFilters: () => void;
 }) {
   const allVisibleSelected =
@@ -168,14 +168,9 @@ export function AdminMoviesListTable({
                   <button
                     type="button"
                     aria-label={`Delete ${movie.title}`}
-                    title={
-                      movie.status === "archived"
-                        ? "Already archived"
-                        : "Delete movie"
-                    }
-                    disabled={movie.status === "archived"}
-                    onClick={() => onArchive([movie.id])}
-                    className="inline-flex size-8 items-center justify-center border border-white/[0.12] text-stone-400 hover:border-red-400/40 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-35"
+                    title="Delete movie"
+                    onClick={() => onDelete([movie.id])}
+                    className="inline-flex size-8 items-center justify-center border border-white/[0.12] text-stone-400 hover:border-red-400/40 hover:text-red-300"
                   >
                     <Trash2 aria-hidden="true" className="size-3.5" />
                   </button>

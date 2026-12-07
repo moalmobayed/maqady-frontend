@@ -14,12 +14,13 @@
   loaded. The current list API does not provide cast names, showtime totals, or
   revenue, so those values must not be fabricated.
 - Show title/artwork, genres, release date, status, showtime count, media
-  counts, cast count, 30-day revenue, and edit/archive actions.
+  counts, cast count, 30-day revenue, and edit/archive/delete actions.
 - Add movie opens a local draft. Saving its supported details creates a server
   record through `POST /api/v1/admin/movies` and uses the returned slug.
   Existing movies open by catalog slug. Archive requires confirmation and
-  updates selected records through `PATCH /api/v1/admin/movies`; permanent
-  deletion is not part of the approved policy.
+  updates selected records through `PATCH /api/v1/admin/movies`. Permanent
+  movie deletion requires explicit confirmation and uses
+  `DELETE /api/v1/admin/movies/{movieId}`.
 
 ## Movie editor
 
@@ -64,6 +65,8 @@
   `status: "archived"`. The endpoint is transactional; missing IDs fail the
   entire operation, while `alreadyArchivedIds` are treated as successful
   already-archived records.
+- Permanent deletion uses `DELETE /api/v1/admin/movies/{movieId}` after a
+  confirmation dialog. There is no bulk-delete operation.
 - Photo uploads for persisted movies use one authenticated multipart request
   per file with a UUID `Idempotency-Key`; include only `kind`, optional
   `caption`, and binary `file` fields. Accept JPG/PNG up to 10 MB and 40

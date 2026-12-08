@@ -212,6 +212,7 @@ export function FeaturedHero({ featured }: FeaturedHeroProps) {
               preferredVariant="large"
               fallbackLabel="Featured movie backdrop unavailable"
               decorative
+              priority={selectedIndex === 0}
               key={selected.movie.id}
             />
           </div>

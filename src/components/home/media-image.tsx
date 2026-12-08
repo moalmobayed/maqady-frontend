@@ -12,6 +12,7 @@ type MediaImageProps = {
   fallbackLabel?: string;
   decorative?: boolean;
   fit?: "cover" | "contain";
+  priority?: boolean;
 };
 
 function getImageSource(
@@ -50,6 +51,7 @@ export function MediaImage({
   fallbackLabel = "Image unavailable",
   decorative = false,
   fit = "cover",
+  priority = false,
 }: MediaImageProps) {
   const source =
     getRemoteImageSource(src) ?? getImageSource(image, preferredVariant);
@@ -68,7 +70,8 @@ export function MediaImage({
             alt={decorative ? "" : alt}
             aria-hidden={decorative}
             className={`absolute inset-0 h-full w-full object-${fit}`}
-            loading="lazy"
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : undefined}
             onError={() => setFailedSource(source)}
           />
         </>

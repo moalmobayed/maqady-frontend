@@ -7,9 +7,11 @@ import {
   Ticket,
   Wallet,
 } from "lucide-react";
-import { useState } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminOperationsPanels } from "@/components/admin/admin-operations-panels";
+import { AdminPanel } from "@/components/admin/admin-panel";
 import {
   AdminOverviewHeader,
   type AdminTheaterFilter,
@@ -20,10 +22,8 @@ import {
 } from "@/components/admin/admin-overview-kpis";
 import { AdminOverviewSkeleton } from "@/components/admin/admin-overview-skeleton";
 import { AdminOccupancyHeatmapPanel } from "@/components/admin/admin-occupancy-heatmap-panel";
-import { AdminPaymentMethodsPanel } from "@/components/admin/admin-payment-methods-panel";
 import { AdminRevenueByTheaterPanel } from "@/components/admin/admin-revenue-by-theater-panel";
 import { AdminRevenueFormatPanel } from "@/components/admin/admin-revenue-format-panel";
-import { AdminRevenueTrendPanel } from "@/components/admin/admin-revenue-trend-panel";
 import { AdminTopMoviesPanel } from "@/components/admin/admin-top-movies-panel";
 import {
   formatChange,
@@ -38,6 +38,54 @@ import {
   type OverviewRange,
   type TheaterOverview,
 } from "@/lib/admin/overview-data";
+
+const AdminRevenueTrendPanel = dynamic(
+  () =>
+    import("@/components/admin/admin-revenue-trend-panel").then(
+      (module) => module.AdminRevenueTrendPanel,
+    ),
+  {
+    loading: () => (
+      <AdminPanel title="Revenue">
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading revenue chart"
+          className="h-[220px] animate-pulse bg-white/[0.03] sm:h-[260px]"
+        />
+      </AdminPanel>
+    ),
+  },
+);
+
+const AdminPaymentMethodsPanel = dynamic(
+  () =>
+    import("@/components/admin/admin-payment-methods-panel").then(
+      (module) => module.AdminPaymentMethodsPanel,
+    ),
+  {
+    loading: () => (
+      <AdminPanel title="Payment methods">
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading payment methods chart"
+          className="grid min-h-[210px] items-center gap-5 sm:grid-cols-[minmax(150px,0.8fr)_minmax(0,1.2fr)]"
+        >
+          <div
+            aria-hidden="true"
+            className="mx-auto size-[170px] animate-pulse rounded-full bg-white/[0.03]"
+          />
+          <div aria-hidden="true" className="space-y-3">
+            <div className="h-3 animate-pulse bg-white/[0.03]" />
+            <div className="h-3 animate-pulse bg-white/[0.03]" />
+            <div className="h-3 animate-pulse bg-white/[0.03]" />
+          </div>
+        </div>
+      </AdminPanel>
+    ),
+  },
+);
 
 const periodValues: Record<OverviewRange, AdminOverviewPeriod> = {
   today: "today",
@@ -111,6 +159,15 @@ export function AdminOverview() {
     staleTime: 30_000,
     placeholderData: (previousData) => previousData,
   });
+
+  useEffect(() => {
+    void Promise.all([
+      import("@/components/admin/admin-revenue-trend-panel"),
+      import("@/components/admin/admin-payment-methods-panel"),
+    ]).catch((error: unknown) => {
+      console.error("Admin chart preload failed:", error);
+    });
+  }, []);
 
   if (query.isPending) {
     return <AdminOverviewSkeleton />;

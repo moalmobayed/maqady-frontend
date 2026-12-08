@@ -1,22 +1,18 @@
 "use client";
 
 import { Plus, Search, UserPlus } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
 import {
   createLocalAdminMovieCredit,
   replaceAdminMovieCredits,
 } from "@/lib/admin/movies/editor-state";
 import { adminMoviePeopleSuggestions } from "@/lib/admin/movies/people";
-import { adminMovieCreditRoleOptions } from "@/lib/admin/movies/queries";
 import type {
   AdminMovieCreditRole,
   AdminMovieEditorState,
 } from "@/lib/admin/movies/types";
-import {
-  AdminMovieField,
-  AdminMovieSectionHeading,
-  adminMovieInputClassName,
-} from "../admin-movie-form-controls";
+import { AdminMovieSectionHeading } from "../admin-movie-form-controls";
 
 export function AdminMoviePeoplePanel({
   movie,
@@ -26,10 +22,6 @@ export function AdminMoviePeoplePanel({
   onChange: (movie: AdminMovieEditorState) => void;
 }) {
   const [search, setSearch] = useState("");
-  const [createPersonOpen, setCreatePersonOpen] = useState(false);
-  const [newPersonName, setNewPersonName] = useState("");
-  const [newPersonRole, setNewPersonRole] =
-    useState<AdminMovieCreditRole>("Actor");
 
   const people = useMemo(() => {
     if (movie.dataAvailability === "catalog-only") return [];
@@ -61,15 +53,6 @@ export function AdminMoviePeoplePanel({
         createLocalAdminMovieCredit(name, roles),
       ]),
     );
-  }
-
-  function createPerson(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = newPersonName.trim();
-    if (!name) return;
-    addPerson(name, [newPersonRole]);
-    setNewPersonName("");
-    setCreatePersonOpen(false);
   }
 
   return (
@@ -141,63 +124,13 @@ export function AdminMoviePeoplePanel({
         )}
       </ul>
       <div className="border-t border-white/[0.07] p-3">
-        {createPersonOpen ? (
-          <form onSubmit={createPerson} className="space-y-3">
-            <AdminMovieField label="Person name">
-              <input
-                autoFocus
-                required
-                value={newPersonName}
-                onChange={(event) => setNewPersonName(event.target.value)}
-                className={`${adminMovieInputClassName} min-h-9`}
-                placeholder="Full name"
-              />
-            </AdminMovieField>
-            <AdminMovieField label="Primary role">
-              <select
-                value={newPersonRole}
-                onChange={(event) => {
-                  const selectedRole = adminMovieCreditRoleOptions.find(
-                    (role) => role === event.target.value,
-                  );
-                  if (selectedRole) setNewPersonRole(selectedRole);
-                }}
-                className={`${adminMovieInputClassName} min-h-9`}
-              >
-                {adminMovieCreditRoleOptions.map((role) => (
-                  <option key={role} value={role}>
-                    {role}
-                  </option>
-                ))}
-              </select>
-            </AdminMovieField>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setCreatePersonOpen(false)}
-                className="min-h-8 border border-white/[0.12] px-3 text-xs text-stone-300"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="inline-flex min-h-8 items-center gap-1.5 bg-primary px-3 text-xs font-semibold text-primary-foreground"
-              >
-                <Plus aria-hidden="true" className="size-3.5" />
-                Add person
-              </button>
-            </div>
-          </form>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setCreatePersonOpen(true)}
-            className="inline-flex min-h-9 w-full items-center justify-center gap-2 border border-dashed border-white/[0.13] text-xs text-stone-300 hover:border-orange-400/50 hover:text-white"
-          >
-            <UserPlus aria-hidden="true" className="size-3.5" />
-            Create a new person
-          </button>
-        )}
+        <Link
+          href="/admin/people/new"
+          className="inline-flex min-h-9 w-full items-center justify-center gap-2 border border-dashed border-white/[0.13] text-xs text-stone-300 hover:border-orange-400/50 hover:text-white"
+        >
+          <UserPlus aria-hidden="true" className="size-3.5" />
+          Create a new person
+        </Link>
       </div>
     </aside>
   );

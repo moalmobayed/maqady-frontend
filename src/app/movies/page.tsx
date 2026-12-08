@@ -57,11 +57,19 @@ export default async function MoviesRoute({
   // `cast` is a person's slug (or, in older links, their id).
   const requestedCastId = firstValue(params.cast);
   const requestedCast = requestedCastId.trim().toLowerCase();
+  const initialGenreSlugs = values(params.genres);
+  const canLoadCatalogInParallel =
+    initialGenreSlugs.length === 0 && !requestedCast;
+  const earlyCatalogResult = canLoadCatalogInParallel
+    ? getMovieCatalogWithFilters(
+        { status, query, genres: [] },
+        { showDate, castId: null },
+      )
+    : null;
 
-  const [genresResult, peopleResult, initialGenreSlugs] = await Promise.all([
+  const [genresResult, peopleResult] = await Promise.all([
     getMovieGenres(),
     getMoviePeople(),
-    Promise.resolve(values(params.genres)),
   ]);
   const supportedGenres = genresResult.ok
     ? new Set(genresResult.data.map((genre) => genre.slug))
@@ -86,13 +94,12 @@ export default async function MoviesRoute({
     (requestedCastId && selectedCastId === null)
       ? "The selected show date or cast member is unavailable."
       : null;
-  const catalogResult = await getMovieCatalogWithFilters(
-    catalogQuery,
-    {
-      showDate: showDate,
-      castId: selectedCastId,
-    },
-  );
+  const catalogResult = earlyCatalogResult
+    ? await earlyCatalogResult
+    : await getMovieCatalogWithFilters(catalogQuery, {
+        showDate,
+        castId: selectedCastId,
+      });
   const genresError = genresResult.ok ? null : genresResult.error.message;
   const catalogError = catalogResult.ok ? null : catalogResult.error.message;
   const error = invalidFilterError || genresError || catalogError;

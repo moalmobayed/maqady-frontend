@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   useTransition,
@@ -17,6 +18,8 @@ import {
 import { useMovieCatalogInfinite } from "@/lib/movies/queries";
 import { MoviesContent } from "./movies-content";
 import { listingHref, type MovieQueryState } from "./movies-utils";
+
+const EMPTY_CATALOG_PAGES: MovieCatalogPage[] = [];
 
 type MoviesPageProps = {
   status: MovieStatus;
@@ -112,11 +115,15 @@ export function MoviesPage({
     },
     catalog,
   );
-  const pages = catalogQuery.data?.pages ?? [];
-  const items = pages.flatMap((page) => page.items).filter(
-    (movie, index, all) =>
-      all.findIndex((candidate) => candidate.id === movie.id) === index,
-  );
+  const pages = catalogQuery.data?.pages ?? EMPTY_CATALOG_PAGES;
+  const items = useMemo(() => {
+    const seenIds = new Set<number>();
+    return pages.flatMap((page) => page.items).filter((movie) => {
+      if (seenIds.has(movie.id)) return false;
+      seenIds.add(movie.id);
+      return true;
+    });
+  }, [pages]);
   const nextCursor =
     pages.length > 0 ? pages[pages.length - 1].nextCursor : null;
   const hasMore = Boolean(nextCursor);

@@ -67,10 +67,6 @@ export function replaceAdminMovieCredits(
   };
 }
 
-export function isSupportedAdminMoviePhoto(file: File) {
-  return file.type === "image/png" || file.type === "image/jpeg";
-}
-
 export function isValidAdminMovieVideoUrl(value: string) {
   try {
     const url = new URL(value);

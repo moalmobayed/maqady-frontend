@@ -19,10 +19,8 @@ import {
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast-provider";
-import {
-  isSupportedAdminMoviePhoto,
-  replaceAdminMoviePhotos,
-} from "@/lib/admin/movies/editor-state";
+import { replaceAdminMoviePhotos } from "@/lib/admin/movies/editor-state";
+import { validateAdminPhotoFile } from "@/lib/admin/photo-validation";
 import { moveAdminMovieItem } from "@/lib/admin/movies/queries";
 import type {
   AdminMovieEditorState,
@@ -31,9 +29,6 @@ import type {
 } from "@/lib/admin/movies/types";
 import { AdminMovieArtwork } from "../admin-movie-shared";
 import { AdminMovieSectionHeading } from "../admin-movie-form-controls";
-
-const maxPhotoSizeBytes = 10 * 1024 * 1024;
-const maxPhotoPixels = 40_000_000;
 
 type UploadStatus = "validating" | "queued" | "uploading" | "success" | "error";
 type PhotoUpload = {
@@ -48,29 +43,6 @@ type PhotoUpload = {
 
 function isAdminMoviePhotoKind(value: string): value is AdminMoviePhotoKind {
   return value === "still" || value === "behind_the_scenes";
-}
-
-async function validatePhotoFile(file: File): Promise<string | null> {
-  if (!isSupportedAdminMoviePhoto(file)) {
-    return "Choose a JPG or PNG image.";
-  }
-  if (file.size === 0 || file.size > maxPhotoSizeBytes) {
-    return "Photo files must be larger than 0 and no more than 10 MB.";
-  }
-
-  let bitmap: ImageBitmap;
-  try {
-    bitmap = await createImageBitmap(file);
-  } catch {
-    return "This file could not be decoded as an image.";
-  }
-
-  const pixelCount = bitmap.width * bitmap.height;
-  bitmap.close();
-  if (pixelCount > maxPhotoPixels) {
-    return "Photos must be 40 megapixels or smaller.";
-  }
-  return null;
 }
 
 export function AdminMoviePhotoGallery({
@@ -133,7 +105,7 @@ export function AdminMoviePhotoGallery({
     try {
       if (replacementPhotoFile) {
         const validationError =
-          await validatePhotoFile(replacementPhotoFile);
+          await validateAdminPhotoFile(replacementPhotoFile);
         if (validationError) {
           showToast({
             title: "Photo replacement failed",
@@ -269,7 +241,7 @@ export function AdminMoviePhotoGallery({
           retryable: false,
           error: undefined,
         });
-        const validationError = await validatePhotoFile(entry.file);
+        const validationError = await validateAdminPhotoFile(entry.file);
         if (validationError) {
           updateUpload(entry.id, {
             status: "error",

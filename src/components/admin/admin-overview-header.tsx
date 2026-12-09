@@ -16,6 +16,7 @@ type AdminOverviewHeaderProps = {
   onRangeChange: (range: OverviewRange) => void;
   onTheaterChange: (filter: AdminTheaterFilter) => void;
   onExport: () => void;
+  exporting: boolean;
 };
 
 export function AdminOverviewHeader({
@@ -26,6 +27,7 @@ export function AdminOverviewHeader({
   onRangeChange,
   onTheaterChange,
   onExport,
+  exporting,
 }: AdminOverviewHeaderProps) {
   const theaterOptions: { value: AdminTheaterFilter; name: string }[] = [
     { value: "all", name: "All" },
@@ -70,10 +72,12 @@ export function AdminOverviewHeader({
           <button
             type="button"
             onClick={onExport}
-            className="inline-flex min-h-10 items-center gap-2 border border-white/[0.13] bg-[#151311] px-3 text-[13px] font-medium text-stone-100 transition hover:border-orange-500/60 hover:bg-orange-500/[0.08]"
+            disabled={exporting}
+            aria-busy={exporting}
+            className="inline-flex min-h-10 items-center gap-2 border border-white/[0.13] bg-[#151311] px-3 text-[13px] font-medium text-stone-100 transition hover:border-orange-500/60 hover:bg-orange-500/[0.08] disabled:cursor-wait disabled:opacity-60"
           >
             <Download aria-hidden="true" className="size-4" />
-            Export CSV
+            {exporting ? "Exporting CSV..." : "Export CSV"}
           </button>
         </div>
       </div>

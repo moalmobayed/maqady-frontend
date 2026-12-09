@@ -55,6 +55,11 @@ export function Modal({
           ? "rounded-none border-white/[0.12] bg-[#171412]"
           : "rounded-xl border-border bg-surface"
       }`}
+      style={
+        isAdminForm && size === "md"
+          ? { width: "min(32rem, calc(100vw - 2rem))" }
+          : undefined
+      }
       onCancel={(event) => {
         event.preventDefault();
         onClose();

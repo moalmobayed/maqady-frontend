@@ -21,6 +21,9 @@ remaining functional requirements are in [`spec.md`](./spec.md).
 | Booking details | [booking-details/](./booking-details/spec.md) |
 | Profile | [profile/](./profile/spec.md) |
 | Admin overview | [admin-overview/](./admin-overview/spec.md) |
+| Admin activity log | [admin-activity-log/](./admin-activity-log/spec.md) |
+| Admin message log | [admin-message-log/](./admin-message-log/spec.md) |
+| Admin staff | [admin-staff/](./admin-staff/spec.md) |
 | Admin theaters | [admin-theaters/](./admin-theaters/spec.md) |
 | Admin movies | [admin-movies/](./admin-movies/spec.md) |
 | Admin people | [admin-people/](./admin-people/spec.md) |

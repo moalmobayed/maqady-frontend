@@ -29,7 +29,6 @@ import {
   formatChange,
   formatEgp,
   formatPercent,
-  getRangeLabel,
 } from "@/components/admin/overview-formatters";
 import {
   isAdminOverviewData,
@@ -142,14 +141,12 @@ function changeTone(
   return change > 0 ? "positive" : "negative";
 }
 
-function getCsvValue(value: string | number): string {
-  return `"${String(value).replace(/"/g, '""')}"`;
-}
-
 export function AdminOverview() {
   const [range, setRange] = useState<OverviewRange>("7-days");
   const [theaterFilter, setTheaterFilter] =
     useState<AdminTheaterFilter>("all");
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [availableTheaters, setAvailableTheaters] = useState<
     TheaterOverview[]
   >([]);
@@ -263,34 +260,69 @@ export function AdminOverview() {
     setTheaterFilter(filter);
   }
 
-  function exportCsv() {
-    const rows = [
-      ["Metric", "Value"],
-      ["Timeframe", getRangeLabel(range)],
-      ["Cinema", theaterScope],
-      ["Revenue", data.kpis.revenue.value],
-      ["Tickets sold", data.kpis.ticketsSold.value],
-      ["Occupancy", formatPercent(data.kpis.occupancy.value)],
-      ["Average ticket", data.kpis.averageTicket.value ?? "—"],
-      ["Counter share", formatPercent(data.kpis.counterShare.value)],
-      ...selectedTheaters.map((theater) => [
-        `${theater.name} revenue`,
-        theater.revenue,
-      ]),
-    ];
-    const csv = rows.map((row) => row.map(getCsvValue).join(",")).join("\r\n");
-    const url = URL.createObjectURL(
-      new Blob([csv], { type: "text/csv;charset=utf-8" }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `maqady-overview-${periodValues[range]}.csv`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  async function exportCsv() {
+    setExporting(true);
+    setExportError(null);
+
+    const searchParams = new URLSearchParams({
+      period: periodValues[range],
+    });
+    if (theaterFilter !== "all") {
+      searchParams.set("theaterId", String(theaterFilter));
+    }
+
+    try {
+      const response = await fetch(
+        `/api/admin/exports/overview.csv?${searchParams}`,
+        {
+          cache: "no-store",
+          headers: { accept: "text/csv, application/json" },
+        },
+      );
+
+      if (!response.ok) {
+        let payload: unknown;
+        try {
+          payload = await response.json();
+        } catch {
+          payload = null;
+        }
+        const message =
+          isRecord(payload) && typeof payload.message === "string"
+            ? payload.message
+            : `The overview export failed (HTTP ${response.status}). Please try again.`;
+        throw new Error(message);
+      }
+
+      const csv = await response.blob();
+      const url = URL.createObjectURL(csv);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `maqady-overview-${periodValues[range]}${
+        theaterFilter === "all" ? "" : `-theater-${theaterFilter}`
+      }.csv`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setExportError(
+        error instanceof Error
+          ? error.message
+          : "We couldn't export the overview. Please try again.",
+      );
+    } finally {
+      setExporting(false);
+    }
   }
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-5">
+      {exportError && (
+        <p role="alert" className="text-sm text-rose-200">
+          {exportError}
+        </p>
+      )}
       {query.isError && (
         <p role="alert" className="text-sm text-rose-200">
           The latest overview refresh failed. Showing the last loaded data.
@@ -310,7 +342,8 @@ export function AdminOverview() {
         theaterScope={theaterScope}
         onRangeChange={setRange}
         onTheaterChange={updateTheaterFilter}
-        onExport={exportCsv}
+        onExport={() => void exportCsv()}
+        exporting={exporting}
       />
       <AdminOverviewKpis kpis={kpis} />
       <AdminRevenueTrendPanel

@@ -413,9 +413,9 @@ clear. - Server controls editable fields and authorization.
 
 **UI and behavior** - Provide a staff-only overview with KPIs, revenue
 charts, revenue by theater, payment summaries, formats, top movies,
-occupancy heatmap, tonight's schedule, and operational alerts. The current
-overview uses clearly labelled typed demo data until verified analytics
-endpoints are available; it must not imply that fixture metrics are live.
+occupancy heatmap, tonight's schedule, and operational alerts. Load metrics
+from the authenticated overview API. Export the selected period and optional
+theater scope through the authenticated CSV export endpoint.
 
 **Acceptance criteria** - Only staff can access `/admin` and its sections;
 customers are redirected to `/`, and signed-out users to `/login`. Staff may
@@ -470,6 +470,56 @@ replaced by verified analytics data.
 
 - Search/view customer information needed for support/operations.
 - Apply role-based access and minimize sensitive data exposure.
+
+### FR-20 --- Admin Activity Log (`/admin/activity-log`)
+
+- Provide staff with a time-ordered view of recorded administrative and
+  operational activity, including its timestamp, action, actor, entity,
+  related booking reference, changed fields, and available metadata.
+- Load `GET /api/v1/admin/activity` through the authenticated same-origin
+  admin API route. Preserve the API's `total` and `nextCursor` values and pass
+  the cursor when loading additional entries.
+- Show loading, empty, retryable error, and load-more states. Do not invent
+  activity data when the API is unavailable.
+- **Acceptance criteria** — Only authorized staff can access the page and
+  route. Activity entries are rendered from validated API data, and loading
+  another page uses the returned cursor without losing prior entries.
+
+### FR-21 --- Admin Message Log (`/admin/message-log`)
+
+- Show email and SMS delivery records with time, channel, recipient, message
+  subject, and delivery status. Allow filtering by channel and status, and
+  opening a record to inspect its safe message preview and delivery details.
+- Load list data from `GET /api/v1/admin/messages`, preserving `total` and
+  using `nextCursor` to request additional entries. Load selected details from
+  `GET /api/v1/admin/messages/{id}` through the authenticated same-origin
+  admin routes.
+- Never display one-time password-reset, verification, invitation, or ticket
+  links or tokens. Do not offer resend actions that could invalidate links.
+- Return only allowlisted text and delivery fields to the browser. Do not
+  expose the provider's `bodyHtml` or provider message ID; redact URL links
+  from the text preview.
+- **Acceptance criteria** — Staff can filter the returned records and open and
+  close the detail drawer. Cursor pagination appends validated results, and
+  message details never expose one-time links or provider-only fields.
+
+### FR-22 --- Admin Staff (`/admin/staff`)
+
+- Provide a staff-only directory with each member's name, email, role,
+  active/invited/deactivated status, last sign-in, and creation date.
+- Load `GET /api/v1/admin/staff` through the authenticated same-origin route,
+  preserving `total` and `nextCursor`. Create invitations with
+  `POST /api/v1/admin/staff`, update role and status with
+  `PATCH /api/v1/admin/staff/{id}`, and resend invitations with
+  `POST /api/v1/admin/staff/{id}/invitations`. Staff creation must include an
+  `Idempotency-Key` header and reuse the same key when retrying the same
+  submission.
+- The supported roles are `admin` and `box_office`. Invite creation starts in
+  `invited` status. Confirm access deactivation and report the resend
+  invitation expiration returned by the API.
+- **Acceptance criteria** — Staff can filter/search loaded directory entries,
+  invite a member, update role/status, load cursor pages, and resend an
+  invitation. Invalid API responses and mutation failures are surfaced.
 
 ## 4. Main User Flows
 

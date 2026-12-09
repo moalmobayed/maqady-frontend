@@ -252,6 +252,22 @@
     operations.
   - **Done when:** access is restricted and sensitive data is
     minimized.
+- [x] **T44 --- Implement Admin Activity Log (`/admin/activity-log`)**
+  - Load validated staff activity from the authenticated API route.
+  - Preserve the total count and use `nextCursor` to load more entries.
+  - **Done when:** loading, empty, error, and pagination states work
+    with the existing admin dashboard design.
+- [x] **T45 --- Implement Admin Message Log (`/admin/message-log`)**
+  - Load list and detail data from the authenticated admin API routes.
+  - Support channel/status filters, cursor pagination, and a safe
+    message-detail drawer.
+  - **Done when:** validated messages render and details never expose
+    one-time links or provider-only fields.
+- [x] **T46 --- Implement Admin Staff (`/admin/staff`)**
+  - Load and manage staff through the authenticated list, invite, update,
+    and invitation-resend APIs.
+  - **Done when:** role/status changes, cursor pagination, and invite
+    feedback are verified.
 
 ## Phase 6 --- QA, Accessibility, and Performance
 

@@ -64,6 +64,9 @@ movie-reservation/
 │   │       ├── showtimes/page.tsx
 │   │       ├── bookings/page.tsx
 │   │       ├── payments/page.tsx
+│   │       ├── activity-log/page.tsx
+│   │       ├── message-log/page.tsx
+│   │       ├── staff/page.tsx
 │   │       └── customers/page.tsx
 │   ├── components/
 │   │   ├── layout/       # Customer navbar/footer, admin sidebar
@@ -113,7 +116,10 @@ movie-reservation/
 │   ├── admin-showtimes/
 │   ├── admin-bookings/
 │   ├── admin-payments/
-│   └── admin-customers/
+│   ├── admin-customers/
+│   ├── admin-activity-log/
+│   ├── admin-message-log/
+│   └── admin-staff/
 └── package.json
 ```
 
@@ -161,6 +167,12 @@ ticket
 methods
 
 `/admin` Admin overview
+
+`/admin/activity-log` Cursor-paginated staff activity history
+
+`/admin/message-log` Email and SMS delivery history
+
+`/admin/staff` Staff access, roles, and invitations
 
 `/admin/theaters` Theater, hall, and seat layout
 management

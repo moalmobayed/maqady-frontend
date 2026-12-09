@@ -866,7 +866,7 @@ export function MovieDetailsPage({
                     />
                   )}
                   <span className="absolute inset-0 flex items-center justify-center bg-black/25 transition group-hover:bg-black/40">
-                    <span className="flex size-16 items-center justify-center rounded-full border border-white/70 bg-black/55 text-white transition group-hover:scale-105">
+                    <span className="flex size-16 items-center justify-center rounded-full border border-white/70 bg-black/55 text-white transition duration-700 group-hover:scale-105">
                       <Play aria-hidden="true" className="ml-1 size-6 fill-current" />
                     </span>
                   </span>

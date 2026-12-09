@@ -199,7 +199,7 @@ export function TheaterMap({ theaters }: { theaters: Theater[] }) {
                 aria-pressed={selected}
               >
                 <span
-                  className={`relative flex items-center justify-center rounded-full border-2 border-white bg-primary text-primary-foreground shadow-lg shadow-black/40 transition group-hover:scale-125 group-focus-visible:scale-125 ${
+                  className={`relative flex items-center justify-center rounded-full border-2 border-white bg-primary text-primary-foreground shadow-lg shadow-black/40 transition duration-700 group-hover:scale-125 group-focus-visible:scale-125 ${
                     selected ? "size-10 ring-4 ring-primary/40" : "size-7"
                   }`}
                 >

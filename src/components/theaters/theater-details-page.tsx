@@ -146,7 +146,7 @@ export function TheaterDetailsPage({
                   className="group absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2"
                   aria-label={`${theater.name}: ${theater.address}`}
                 >
-                  <span className="relative flex size-10 items-center justify-center rounded-full border-2 border-white bg-primary text-primary-foreground shadow-xl shadow-black/50 transition group-hover:scale-110 group-focus-visible:scale-110 after:absolute after:top-[calc(100%-5px)] after:border-x-[7px] after:border-t-[12px] after:border-x-transparent after:border-t-primary">
+                  <span className="relative flex size-10 items-center justify-center rounded-full border-2 border-white bg-primary text-primary-foreground shadow-xl shadow-black/50 transition duration-700 group-hover:scale-110 group-focus-visible:scale-110 after:absolute after:top-[calc(100%-5px)] after:border-x-[7px] after:border-t-[12px] after:border-x-transparent after:border-t-primary">
                     <MapPin aria-hidden="true" className="size-5" />
                   </span>
                   <span className="pointer-events-none absolute bottom-12 left-1/2 w-52 -translate-x-1/2 border border-white/15 bg-[#11100f]/95 p-2 text-left shadow-xl">

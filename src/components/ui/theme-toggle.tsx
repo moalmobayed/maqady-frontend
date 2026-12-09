@@ -27,7 +27,7 @@ export function ThemeToggle() {
     >
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute left-1 top-1 size-6 rounded-full bg-primary shadow transition-transform duration-300 ease-out motion-reduce:transition-none ${
+        className={`pointer-events-none absolute left-1 top-1 size-6 rounded-full bg-primary shadow transition-transform duration-700 ease-out motion-reduce:transition-none ${
           isDark ? "translate-x-8" : "translate-x-0"
         }`}
       />

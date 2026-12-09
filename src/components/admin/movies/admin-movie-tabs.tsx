@@ -34,7 +34,7 @@ export function AdminMovieTabs({
     <div
       role="tablist"
       aria-label="Movie editor sections"
-      className="flex min-w-0 overflow-x-auto border-b border-white/[0.08]"
+      className="movie-editor-tabs flex min-w-0 overflow-x-auto border-b border-white/[0.1] bg-[#100e0d]"
     >
       {tabDefinitions.map(({ id, label, icon: Icon }) => {
         const selected = activeTab === id;
@@ -67,16 +67,18 @@ export function AdminMovieTabs({
                 .getElementById(`movie-tab-${nextTab.id}`)
                 ?.focus();
             }}
-            className={`relative inline-flex min-h-10 shrink-0 items-center gap-1.5 px-3 text-xs font-medium transition after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:transition-transform sm:px-4 ${
+            className={`relative inline-flex min-h-14 shrink-0 items-center gap-2.5 whitespace-nowrap border-0 bg-transparent px-5 text-sm font-medium transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:transition-transform ${
               selected
-                ? "text-stone-100 after:bg-primary after:scale-x-100"
-                : "text-stone-400 after:bg-primary after:scale-x-0 hover:text-white hover:after:scale-x-100"
+                ? "text-stone-100 after:scale-x-100 after:bg-primary"
+                : "text-stone-400 after:scale-x-0 after:bg-primary hover:text-white hover:after:scale-x-100"
             }`}
           >
-            <Icon aria-hidden="true" className="size-3.5" />
+            <Icon aria-hidden="true" className="size-4" />
             {label}
             {count !== undefined && (
-              <span className="text-[9px] text-stone-500">{count}</span>
+              <span className="text-xs tabular-nums text-stone-500">
+                {count}
+              </span>
             )}
           </button>
         );

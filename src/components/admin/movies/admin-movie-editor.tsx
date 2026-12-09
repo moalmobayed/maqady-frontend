@@ -698,13 +698,13 @@ export function AdminMovieEditor({
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           {canViewOnSite ? (
-            <Link
+            <a
               href={`/movies/${movie.publicSlug}`}
               className="inline-flex min-h-9 items-center gap-2 border border-white/[0.14] bg-[#151311] px-3 text-xs font-medium text-stone-200 transition hover:border-white/30 hover:text-white"
             >
               <ExternalLink aria-hidden="true" className="size-3.5" />
               View on site
-            </Link>
+            </a>
           ) : (
             <span
               title="Draft and archived movies are not visible on the public site."

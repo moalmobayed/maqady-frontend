@@ -145,10 +145,15 @@ export function AdminActivityTable({
                 </span>
               </td>
               <td className="whitespace-nowrap py-4 pr-4 text-sm text-stone-300">
-                {titleCase(entry.entity.type)}{" "}
-                <span className="font-mono text-xs text-stone-400">
-                  #{entry.entity.id}
-                </span>
+                {titleCase(entry.entity.type)}
+                {entry.entity.id !== null ? (
+                  <>
+                    {" "}
+                    <span className="font-mono text-xs text-stone-400">
+                      #{entry.entity.id}
+                    </span>
+                  </>
+                ) : null}
               </td>
               <td className="whitespace-nowrap py-4 pr-4 text-sm text-stone-300">
                 {entry.booking ? (

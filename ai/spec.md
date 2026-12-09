@@ -470,6 +470,26 @@ replaced by verified analytics data.
 
 - Search/view customer information needed for support/operations.
 - Apply role-based access and minimize sensitive data exposure.
+- Load `GET /api/v1/admin/customers` through the authenticated same-origin
+  admin API route. Preserve `total` and `nextCursor` and pass the cursor when
+  loading additional customer records.
+- Load `GET /api/v1/admin/customers/{id}` through the authenticated same-origin
+  route when viewing a customer. Use its account summary and `recentBookings`
+  response; do not infer individual booking history from aggregate statistics.
+- Update customer name, email, phone, and active/blocked status through
+  `PATCH /api/v1/admin/customers/{id}`. Require confirmation before changing
+  account status.
+- Anonymise customer accounts through confirmed
+  `DELETE /api/v1/admin/customers/{id}` requests with a unique
+  `Idempotency-Key`. Explain that booking records are retained.
+- Queue password-reset emails through confirmed
+  `POST /api/v1/admin/customers/{id}/password-reset-requests` requests with a
+  unique UUID `Idempotency-Key`. Reuse the key when retrying the same request,
+  and report only that the email was queued; never expose reset links or tokens.
+- Export customer data as CSV through the authenticated
+  `GET /api/v1/admin/exports/customers.csv` endpoint. Do not treat the current
+  client-side search/filter as export parameters unless the API supports them.
+- Show customer contact details and the available account/booking summary.
 
 ### FR-20 --- Admin Activity Log (`/admin/activity-log`)
 

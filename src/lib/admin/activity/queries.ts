@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
-  isAdminActivityPage,
+  parseAdminActivityPage,
   type AdminActivityPage,
 } from "./types";
 
@@ -46,12 +46,13 @@ async function fetchAdminActivityPage(
     throw new Error(message);
   }
 
-  if (!isAdminActivityPage(payload)) {
+  const page = parseAdminActivityPage(payload);
+  if (!page) {
     console.error("Admin activity page response did not match its contract.");
     throw new Error("The activity log service returned an invalid page.");
   }
 
-  return payload;
+  return page;
 }
 
 export function useAdminActivityInfinite() {

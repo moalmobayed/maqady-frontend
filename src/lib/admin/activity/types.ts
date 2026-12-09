@@ -10,7 +10,7 @@ export type AdminActivityEntry = {
   };
   entity: {
     type: string;
-    id: number | string;
+    id: number | null;
   };
   booking: { reference: string } | null;
   changedFields: unknown[];
@@ -43,6 +43,12 @@ function isNullablePositiveId(value: unknown): value is number | null {
   return value === null || isPositiveId(value);
 }
 
+function isOptionalNullablePositiveId(
+  value: unknown,
+): value is number | null | undefined {
+  return value === undefined || isNullablePositiveId(value);
+}
+
 function isValidDate(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
@@ -59,7 +65,30 @@ function isValidCinemaDate(value: unknown): value is string {
   );
 }
 
-function isAdminActivityEntry(value: unknown): value is AdminActivityEntry {
+function isAdminActivityStaff(
+  value: unknown,
+): value is { id: number; fullName: string } {
+  return (
+    isRecord(value) &&
+    isPositiveId(value.id) &&
+    typeof value.fullName === "string" &&
+    Boolean(value.fullName.trim())
+  );
+}
+
+function isAdminActivityBooking(
+  value: unknown,
+): value is { reference: string } {
+  return (
+    isRecord(value) &&
+    typeof value.reference === "string" &&
+    value.reference.length > 0
+  );
+}
+
+function parseAdminActivityEntry(
+  value: unknown,
+): AdminActivityEntry | null {
   if (
     !isRecord(value) ||
     !isPositiveId(value.id) ||
@@ -70,50 +99,110 @@ function isAdminActivityEntry(value: unknown): value is AdminActivityEntry {
     !isRecord(value.actor) ||
     typeof value.actor.kind !== "string" ||
     !value.actor.kind.trim() ||
-    !isNullablePositiveId(value.actor.customerId) ||
+    !isOptionalNullablePositiveId(value.actor.customerId) ||
     !isRecord(value.entity) ||
     typeof value.entity.type !== "string" ||
     !value.entity.type.trim() ||
     !(
       isPositiveId(value.entity.id) ||
-      (typeof value.entity.id === "string" && value.entity.id.length > 0)
-    ) ||
-    !Array.isArray(value.changedFields) ||
-    !isRecord(value.metadata)
+      value.entity.id === null
+    )
   ) {
-    return false;
+    return null;
   }
 
   const staff = value.actor.staff;
   if (
+    staff !== undefined &&
     staff !== null &&
-    (!isRecord(staff) ||
-      !isPositiveId(staff.id) ||
-      typeof staff.fullName !== "string" ||
-      !staff.fullName.trim())
+    !isAdminActivityStaff(staff)
   ) {
-    return false;
+    return null;
   }
 
   const booking = value.booking;
-  return (
-    booking === null ||
-    (isRecord(booking) &&
-      typeof booking.reference === "string" &&
-      booking.reference.length > 0)
-  );
+  if (
+    booking !== undefined &&
+    booking !== null &&
+    !isAdminActivityBooking(booking)
+  ) {
+    return null;
+  }
+
+  if (
+    value.changedFields !== undefined &&
+    value.changedFields !== null &&
+    !Array.isArray(value.changedFields)
+  ) {
+    return null;
+  }
+
+  if (
+    value.metadata !== undefined &&
+    value.metadata !== null &&
+    !isRecord(value.metadata)
+  ) {
+    return null;
+  }
+
+  return {
+    id: value.id,
+    occurredAt: value.occurredAt,
+    cinemaDate: value.cinemaDate,
+    action: value.action,
+    actor: {
+      kind: value.actor.kind,
+      staff: staff ?? null,
+      customerId:
+        value.actor.customerId === undefined || value.actor.customerId === null
+          ? null
+          : value.actor.customerId,
+    },
+    entity: {
+      type: value.entity.type,
+      id: value.entity.id,
+    },
+    booking: booking ?? null,
+    changedFields:
+      value.changedFields === undefined || value.changedFields === null
+        ? []
+        : value.changedFields,
+    metadata:
+      value.metadata === undefined || value.metadata === null
+        ? {}
+        : value.metadata,
+  };
 }
 
-export function isAdminActivityPage(
+export function parseAdminActivityPage(
   value: unknown,
-): value is AdminActivityPage {
-  return (
-    isRecord(value) &&
-    Array.isArray(value.items) &&
-    value.items.every(isAdminActivityEntry) &&
-    (typeof value.nextCursor === "string" || value.nextCursor === null) &&
-    typeof value.total === "number" &&
-    Number.isSafeInteger(value.total) &&
-    value.total >= 0
-  );
+): AdminActivityPage | null {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.items) ||
+    (value.nextCursor !== undefined &&
+      value.nextCursor !== null &&
+      typeof value.nextCursor !== "string") ||
+    typeof value.total !== "number" ||
+    !Number.isSafeInteger(value.total) ||
+    value.total < 0
+  ) {
+    return null;
+  }
+
+  const items: AdminActivityEntry[] = [];
+  for (const item of value.items) {
+    const parsedItem = parseAdminActivityEntry(item);
+    if (!parsedItem) return null;
+    items.push(parsedItem);
+  }
+
+  return {
+    items,
+    nextCursor:
+      typeof value.nextCursor === "string" && value.nextCursor.trim()
+        ? value.nextCursor
+        : null,
+    total: value.total,
+  };
 }

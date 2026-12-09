@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { ACCESS_TOKEN_COOKIE, apiUrl } from "@/lib/auth/session-tokens";
 import {
-  isAdminActivityPage,
+  parseAdminActivityPage,
   type AdminActivityResult,
 } from "./types";
 
@@ -77,7 +77,8 @@ export async function getAdminActivity(
     };
   }
 
-  if (!isAdminActivityPage(payload)) {
+  const data = parseAdminActivityPage(payload);
+  if (!data) {
     console.error("Admin activity API response did not match its contract.");
     return {
       ok: false,
@@ -86,5 +87,5 @@ export async function getAdminActivity(
     };
   }
 
-  return { ok: true, data: payload };
+  return { ok: true, data };
 }

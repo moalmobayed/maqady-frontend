@@ -428,15 +428,13 @@ export function mapAdminMovieDetails(
     throw new Error("Invalid movie response: detail collections.");
   }
 
-  let runtimeMinutes = 0;
+  let runtimeMinutes = "";
   if (movie.runtimeMinutes !== null && movie.runtimeMinutes !== undefined) {
-    runtimeMinutes = count(
-      movie.runtimeMinutes,
-      "movie.runtimeMinutes",
-    );
-    if (runtimeMinutes === 0) {
+    const parsedRuntime = count(movie.runtimeMinutes, "movie.runtimeMinutes");
+    if (parsedRuntime === 0) {
       throw new Error("Invalid movie response: movie.runtimeMinutes.");
     }
+    runtimeMinutes = String(parsedRuntime);
   }
 
   const heroVideoId =
@@ -479,7 +477,7 @@ export function mapAdminMovieDetails(
     publicSlug,
     title: nonEmptyText(movie.title, "movie.title"),
     status: movieStatus(movie.status, "movie.status"),
-    runtimeMinutes: String(runtimeMinutes),
+    runtimeMinutes,
     releaseDate,
     ageRating: optionalText(movie.ageRating, "movie.ageRating"),
     language: optionalText(movie.language, "movie.language"),

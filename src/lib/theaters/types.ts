@@ -5,7 +5,7 @@ export type Theater = {
   postalCode?: string | null;
   cover: ImageAsset | null;
   openState: { isOpen: boolean; closesAt: string | null; nextOpensAt: string | null };
-  mainPhone: { label: string; number: string } | null;
+  mainPhone?: { label: string; number: string } | null;
   hallCount: number; facilities: string[];
   /** False while the theater's sales are paused: still listed, nothing to book. Older backends omit it (selling). */
   salesOpen?: boolean;
@@ -46,8 +46,16 @@ function isRecord(value: unknown): value is Record<string, unknown> { return typ
 function isString(value: unknown): value is string { return typeof value === "string"; }
 function isNullableString(value: unknown): value is string | null { return value === null || isString(value); }
 function isPositiveInteger(value: unknown): value is number { return typeof value === "number" && Number.isInteger(value) && value > 0; }
-function isNonNegativeInteger(value: unknown): value is number { return typeof value === "number" && Number.isInteger(value) && value >= 0; }
+function isNonNegativeInteger(value: unknown): value is number { return typeof value === "number" && Number.isSafeInteger(value) && value >= 0; }
 function isDateTime(value: unknown): value is string { return isString(value) && /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) && Number.isFinite(Date.parse(value)); }
+function isDateOnly(value: unknown): value is string {
+  if (!isString(value) || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+function isNullableCoordinate(value: unknown, min: number, max: number): value is number | null {
+  return value === null || (typeof value === "number" && Number.isFinite(value) && value >= min && value <= max);
+}
 function isImageAsset(value: unknown): value is ImageAsset | null {
   return value === null || (isRecord(value) && isNullableString(value.alt) && Array.isArray(value.variants) &&
     value.variants.every((variant) => isRecord(variant) && isString(variant.name) && isString(variant.url) && isPositiveInteger(variant.width) && isPositiveInteger(variant.height)));
@@ -57,29 +65,30 @@ function isOpenState(value: unknown): boolean {
     (value.closesAt === null || isDateTime(value.closesAt)) && (value.nextOpensAt === null || isDateTime(value.nextOpensAt));
 }
 function isToday(value: unknown): boolean {
-  return value === null || (isRecord(value) && isString(value.cinemaDate) && typeof value.closed === "boolean" &&
+  return value === null || (isRecord(value) && isDateOnly(value.cinemaDate) && typeof value.closed === "boolean" &&
     isNullableString(value.opens) && isNullableString(value.closes) && typeof value.closesNextDay === "boolean" && isNullableString(value.specialDateLabel));
 }
 function isTheater(value: unknown): value is Theater {
   return isRecord(value) && isPositiveInteger(value.id) && isString(value.name) && isString(value.district) &&
     isString(value.city) && isString(value.address) && isImageAsset(value.cover) && isOpenState(value.openState) &&
     (value.postalCode === undefined || isNullableString(value.postalCode)) &&
-    (value.mainPhone === null || (isRecord(value.mainPhone) && isString(value.mainPhone.label) && isString(value.mainPhone.number))) &&
+    (value.mainPhone === undefined || value.mainPhone === null || (isRecord(value.mainPhone) && isString(value.mainPhone.label) && isString(value.mainPhone.number))) &&
     (value.salesOpen === undefined || typeof value.salesOpen === "boolean") &&
     isNonNegativeInteger(value.hallCount) && Array.isArray(value.facilities) && value.facilities.every(isString) &&
-    (value.latitude === null || typeof value.latitude === "number") && (value.longitude === null || typeof value.longitude === "number") &&
+    isNullableCoordinate(value.latitude, -90, 90) && isNullableCoordinate(value.longitude, -180, 180) &&
     isToday(value.today) &&
     (value.weeklyHours === undefined ||
       (Array.isArray(value.weeklyHours) && value.weeklyHours.every(isWeeklyHour)));
 }
 function isWeeklyHour(value: unknown): value is WeeklyHour {
-  return isRecord(value) && isNonNegativeInteger(value.weekday) && typeof value.closed === "boolean" &&
+  return isRecord(value) && isNonNegativeInteger(value.weekday) && value.weekday >= 1 && value.weekday <= 7 && typeof value.closed === "boolean" &&
     isNullableString(value.opens) && isNullableString(value.closes) && typeof value.closesNextDay === "boolean";
 }
 function isSpecialDate(value: unknown): value is SpecialDate {
   if (!isRecord(value)) return false;
-  const record = value as Record<string, unknown>;
-  return isWeeklyHour(value) && isString(record.cinemaDate) && isNullableString(record.specialDateLabel);
+  const cinemaDate = value.cinemaDate;
+  const specialDateLabel = value.specialDateLabel;
+  return isWeeklyHour(value) && isDateOnly(cinemaDate) && isNullableString(specialDateLabel);
 }
 function isTheaterHall(value: unknown): value is TheaterHall {
   return isRecord(value) && isPositiveInteger(value.id) && isString(value.name) && isNonNegativeInteger(value.seatCount) && isNonNegativeInteger(value.wheelchairCount);
@@ -88,30 +97,31 @@ function isTheaterPhoto(value: unknown): value is TheaterPhoto {
   return isRecord(value) && isPositiveInteger(value.id) && (value.kind === undefined || isString(value.kind)) && isNullableString(value.caption) && isImageAsset(value.image) && value.image !== null;
 }
 export function isTheaterDetails(value: unknown): value is TheaterDetails {
-  if (!isRecord(value) || !isTheater({ ...value, mainPhone: Array.isArray(value.phones) && isRecord(value.phones[0]) ? value.phones[0] : null })) return false;
+  if (!isRecord(value) || !isTheater({ ...value })) return false;
   return isNullableString(value.transitInfo) && isNullableString(value.parkingInfo) && isNullableString(value.email) &&
     Array.isArray(value.phones) && value.phones.every((phone) => isRecord(phone) && isString(phone.label) && isString(phone.number)) &&
     Array.isArray(value.photos) && value.photos.every(isTheaterPhoto) && Array.isArray(value.weeklyHours) && value.weeklyHours.every(isWeeklyHour) &&
     Array.isArray(value.specialDates) && value.specialDates.every(isSpecialDate) && Array.isArray(value.halls) && value.halls.every(isTheaterHall);
 }
-function isMoney(value: unknown): value is TheaterMoney { return isRecord(value) && isNonNegativeInteger(value.amount) && isString(value.currency); }
+function isMoney(value: unknown): value is TheaterMoney { return isRecord(value) && isNonNegativeInteger(value.amount) && typeof value.currency === "string" && /^[A-Z]{3}$/.test(value.currency); }
 function isShowtime(value: unknown): value is TheaterShowtime {
-  return isRecord(value) && isPositiveInteger(value.id) && isDateTime(value.startsAt) && isDateTime(value.endsAt) && isString(value.cinemaDate) &&
+  return isRecord(value) && isPositiveInteger(value.id) && isDateTime(value.startsAt) && isDateTime(value.endsAt) && isDateOnly(value.cinemaDate) &&
     isRecord(value.hall) && isPositiveInteger(value.hall.id) && isString(value.hall.name) && isRecord(value.prices) &&
     isMoney(value.prices.front) && isMoney(value.prices.middle) && isMoney(value.prices.back) && isMoney(value.fromPrice) && typeof value.hasStarted === "boolean";
 }
 export function isTheaterShowtimes(value: unknown): value is TheaterShowtimes {
-  return isRecord(value) && isPositiveInteger(value.theaterId) && isString(value.cinemaDate) && Array.isArray(value.days) &&
-    value.days.every((day) => isRecord(day) && isString(day.cinemaDate) && Array.isArray(day.movies) && day.movies.every((entry) =>
+  return isRecord(value) && isPositiveInteger(value.theaterId) && isDateOnly(value.cinemaDate) && Array.isArray(value.days) &&
+    value.days.every((day) => isRecord(day) && isDateOnly(day.cinemaDate) && Array.isArray(day.movies) && day.movies.every((entry) =>
       isRecord(entry) && isRecord(entry.movie) && isPositiveInteger(entry.movie.id) && isString(entry.movie.title) &&
       isImageAsset(entry.movie.poster) && Array.isArray(entry.movie.genres) && entry.movie.genres.every((genre) => isRecord(genre) &&
       isPositiveInteger(genre.id) && isString(genre.name) && isString(genre.slug)) && isPositiveInteger(entry.movie.runtimeMinutes) &&
-      isString(entry.movie.ageRating) && isString(entry.movie.releaseDate) && (entry.movie.status === "now_showing" || entry.movie.status === "coming_soon") &&
+      isString(entry.movie.ageRating) && isDateOnly(entry.movie.releaseDate) && (entry.movie.status === "now_showing" || entry.movie.status === "coming_soon") &&
       Array.isArray(entry.showtimes) && entry.showtimes.every(isShowtime)));
 }
 export function isTheatersData(value: unknown): value is TheatersData {
   return isRecord(value) && Array.isArray(value.items) && value.items.every(isTheater) &&
     isNonNegativeInteger(value.total) &&
     (value.totalHalls === undefined || isNonNegativeInteger(value.totalHalls)) &&
-    (value.nextCursor === null || isString(value.nextCursor));
+    (value.nextCursor === null ||
+      (isString(value.nextCursor) && Boolean(value.nextCursor.trim())));
 }

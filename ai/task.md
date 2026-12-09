@@ -247,9 +247,10 @@
   - Show transactions/status and reconciliation data if available.
   - **Done when:** client-side actions cannot fabricate
     provider-confirmed payment status.
-- [ ] **T36 --- Implement Admin Customers (`/admin/customers`)**
-  - Search/view the customer information needed for approved
-    operations.
+- [x] **T36 --- Implement Admin Customers (`/admin/customers`)**
+  - Search, view, update, and anonymise customer accounts through
+    authenticated customer API routes. Queue password-reset email requests
+    and export customer data through the documented authenticated endpoints.
   - **Done when:** access is restricted and sensitive data is
     minimized.
 - [x] **T44 --- Implement Admin Activity Log (`/admin/activity-log`)**

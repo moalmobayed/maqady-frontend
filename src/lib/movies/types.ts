@@ -264,7 +264,9 @@ export function isMovieCatalogPage(value: unknown): value is MovieCatalogPage {
     isRecord(value) &&
     Array.isArray(value.items) &&
     value.items.every(isMovie) &&
-    (typeof value.nextCursor === "string" || value.nextCursor === null) &&
+    (value.nextCursor === null ||
+      (typeof value.nextCursor === "string" &&
+        Boolean(value.nextCursor.trim()))) &&
     isNonNegativeInteger(value.total) &&
     isRecord(value.tabCounts) &&
     isNonNegativeInteger(value.tabCounts.nowShowing) &&
@@ -289,7 +291,9 @@ export function isMoviePeopleResponse(
     isRecord(value) &&
     Array.isArray(value.items) &&
     value.items.every(isMoviePerson) &&
-    (typeof value.nextCursor === "string" || value.nextCursor === null)
+    (value.nextCursor === null ||
+      (typeof value.nextCursor === "string" &&
+        Boolean(value.nextCursor.trim())))
   );
 }
 

@@ -476,16 +476,162 @@ export function mapAdminOverviewResponse(value: unknown): AdminOverviewData {
 }
 
 export function isAdminOverviewData(value: unknown): value is AdminOverviewData {
-  return (
-    isRecord(value) &&
-    isRecord(value.kpis) &&
-    Array.isArray(value.theaters) &&
-    Array.isArray(value.revenueTrend) &&
-    Array.isArray(value.paymentMethods) &&
-    Array.isArray(value.formats) &&
-    Array.isArray(value.topMovies) &&
-    isRecord(value.occupancy) &&
-    Array.isArray(value.tonight) &&
-    Array.isArray(value.alerts)
-  );
+  const isFiniteNumber = (item: unknown): item is number =>
+    typeof item === "number" && Number.isFinite(item);
+  const isNullableNumber = (item: unknown): item is number | null =>
+    item === null || isFiniteNumber(item);
+  const hasTheaterOptionShape = (item: unknown): boolean =>
+    isRecord(item) &&
+    typeof item.id === "number" &&
+    Number.isSafeInteger(item.id) &&
+    item.id > 0 &&
+    typeof item.key === "string" &&
+    typeof item.name === "string" &&
+    typeof item.color === "string";
+  const isImage = (item: unknown): item is ImageAsset | null =>
+    item === null ||
+    (isRecord(item) &&
+      (item.alt === null || typeof item.alt === "string") &&
+      Array.isArray(item.variants) &&
+      item.variants.every(
+        (variant) =>
+          isRecord(variant) &&
+          typeof variant.name === "string" &&
+          typeof variant.url === "string" &&
+          typeof variant.width === "number" &&
+          Number.isSafeInteger(variant.width) &&
+          variant.width > 0 &&
+          typeof variant.height === "number" &&
+          Number.isSafeInteger(variant.height) &&
+          variant.height > 0,
+      ));
+
+  if (
+    !isRecord(value) ||
+    !(value.theater === null || hasTheaterOptionShape(value.theater))
+  ) {
+    return false;
+  }
+
+  const kpis = value.kpis;
+  if (!isRecord(kpis)) return false;
+  const validKpi = (
+    item: unknown,
+    metric: "required" | "nullable",
+  ): boolean => {
+    if (!isRecord(item)) return false;
+    const validValue =
+      metric === "required"
+        ? isFiniteNumber(item.value)
+        : isNullableNumber(item.value);
+    return validValue && isNullableNumber(item.change);
+  };
+  if (
+    !validKpi(kpis.revenue, "required") ||
+    !validKpi(kpis.ticketsSold, "required") ||
+    !validKpi(kpis.occupancy, "nullable") ||
+    !validKpi(kpis.averageTicket, "nullable") ||
+    !validKpi(kpis.counterShare, "nullable")
+  ) {
+    return false;
+  }
+
+  if (
+    !Array.isArray(value.theaters) ||
+    !value.theaters.every(
+      (item) =>
+        isRecord(item) &&
+        hasTheaterOptionShape(item) &&
+        isFiniteNumber(item.revenue) &&
+        isFiniteNumber(item.tickets) &&
+        isNullableNumber(item.occupancy) &&
+        isNullableNumber(item.averageTicket) &&
+        isFiniteNumber(item.onlineShare) &&
+        isFiniteNumber(item.paidAtCinemaShare) &&
+        isNullableNumber(item.change),
+    ) ||
+    !Array.isArray(value.revenueTrend) ||
+    !value.revenueTrend.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.date === "string" &&
+        isRecord(item.values) &&
+        Object.values(item.values).every(isNullableNumber),
+    ) ||
+    !Array.isArray(value.paymentMethods) ||
+    !value.paymentMethods.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.name === "string" &&
+        isFiniteNumber(item.amount) &&
+        isNullableNumber(item.share) &&
+        typeof item.color === "string",
+    ) ||
+    !Array.isArray(value.formats) ||
+    !value.formats.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.name === "string" &&
+        isFiniteNumber(item.revenue),
+    ) ||
+    !Array.isArray(value.topMovies) ||
+    !value.topMovies.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.id === "number" &&
+        Number.isSafeInteger(item.id) &&
+        item.id > 0 &&
+        typeof item.title === "string" &&
+        isFiniteNumber(item.revenue) &&
+        isImage(item.poster),
+    )
+  ) {
+    return false;
+  }
+
+  const occupancy = value.occupancy;
+  if (!isRecord(occupancy)) return false;
+  const days = occupancy.days;
+  const slots = occupancy.slots;
+  const values = occupancy.values;
+  if (
+    !Array.isArray(days) ||
+    !days.every((day) => typeof day === "string") ||
+    !Array.isArray(slots) ||
+    !slots.every((slot) => typeof slot === "string") ||
+    !Array.isArray(values) ||
+    values.length !== days.length ||
+    !values.every(
+      (row) =>
+        Array.isArray(row) &&
+        row.length === slots.length &&
+        row.every(isNullableNumber),
+    ) ||
+    !Array.isArray(value.tonight) ||
+    !value.tonight.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.time === "string" &&
+        typeof item.movie === "string" &&
+        typeof item.theater === "string" &&
+        typeof item.hall === "string" &&
+        isFiniteNumber(item.sold),
+    ) ||
+    !Array.isArray(value.alerts) ||
+    !value.alerts.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.key === "string" &&
+        typeof item.title === "string" &&
+        typeof item.detail === "string" &&
+        (item.tone === "warning" ||
+          item.tone === "danger" ||
+          item.tone === "info" ||
+          item.tone === "muted"),
+    )
+  ) {
+    return false;
+  }
+
+  return true;
 }

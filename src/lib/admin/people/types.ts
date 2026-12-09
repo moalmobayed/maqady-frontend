@@ -178,7 +178,9 @@ export function isAdminPeoplePage(value: unknown): value is AdminPeoplePage {
     isRecord(value) &&
     Array.isArray(value.items) &&
     value.items.every(isAdminPerson) &&
-    (typeof value.nextCursor === "string" || value.nextCursor === null) &&
+    (value.nextCursor === null ||
+      (typeof value.nextCursor === "string" &&
+        Boolean(value.nextCursor.trim()))) &&
     typeof value.total === "number" &&
     Number.isSafeInteger(value.total) &&
     value.total >= 0

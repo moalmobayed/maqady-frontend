@@ -85,7 +85,9 @@ export function isAdminStaffPage(value: unknown): value is AdminStaffPage {
     isRecord(value) &&
     Array.isArray(value.items) &&
     value.items.every(isAdminStaff) &&
-    (typeof value.nextCursor === "string" || value.nextCursor === null) &&
+    (value.nextCursor === null ||
+      (typeof value.nextCursor === "string" &&
+        Boolean(value.nextCursor.trim()))) &&
     typeof value.total === "number" &&
     Number.isSafeInteger(value.total) &&
     value.total >= 0

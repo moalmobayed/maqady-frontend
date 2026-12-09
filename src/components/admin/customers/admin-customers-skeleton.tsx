@@ -42,7 +42,7 @@ export function AdminCustomersSkeleton() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] text-left">
+          <table className="admin-data-table w-full min-w-[980px] text-left">
             <thead>
               <tr className="border-b border-white/[0.08] bg-white/[0.02] text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-400">
                 {columns.map((column) => (

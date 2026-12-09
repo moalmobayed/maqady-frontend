@@ -243,8 +243,10 @@
   - Search/filter bookings and inspect permitted booking details.
   - **Done when:** booking/payment status comes from a trusted
     source.
-- [ ] **T35 --- Implement Admin Payments (`/admin/payments`)**
-  - Show transactions/status and reconciliation data if available.
+- [x] **T35 --- Implement Admin Payments (`/admin/payments`)**
+  - Load transaction pages and the server summary through authenticated
+    payment API routes. Display provider-reported statuses, KPIs, and
+    reconciliation data; keep unsupported mutations unavailable.
   - **Done when:** client-side actions cannot fabricate
     provider-confirmed payment status.
 - [x] **T36 --- Implement Admin Customers (`/admin/customers`)**

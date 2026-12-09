@@ -705,7 +705,7 @@ export function AdminCustomersPage() {
           type="button"
           disabled={exporting}
           onClick={() => void exportCustomers()}
-          className="inline-flex min-h-10 items-center justify-center gap-2 border border-white/[0.12] px-4 text-sm font-medium text-stone-200 hover:border-white/30 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-10 items-center justify-center gap-2 border border-white/[0.13] bg-[#151311] px-4 text-sm font-medium text-stone-100 transition hover:border-orange-500/60 hover:bg-orange-500/[0.08] disabled:cursor-wait disabled:opacity-60"
         >
           {exporting ? (
             <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
@@ -763,7 +763,7 @@ export function AdminCustomersPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] text-left">
+          <table className="admin-data-table w-full min-w-[980px] text-left">
             <thead>
               <tr className="border-b border-white/[0.08] bg-white/[0.02] text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-400">
                 {[

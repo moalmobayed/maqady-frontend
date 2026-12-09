@@ -37,7 +37,7 @@ export function AdminRevenueByTheaterPanel({
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] border-collapse text-left">
+          <table className="admin-data-table w-full min-w-[980px] text-left">
             <thead>
               <tr className="border-b border-white/[0.08] text-[11px] font-medium uppercase tracking-[0.13em] text-stone-400">
                 <th scope="col" className="px-3 pb-3">

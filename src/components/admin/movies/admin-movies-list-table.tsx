@@ -46,7 +46,7 @@ export function AdminMoviesListTable({
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[980px] border-collapse text-left">
+      <table className="admin-data-table w-full min-w-[980px] text-left">
         <thead className="border-b border-white/[0.07] bg-white/[0.025]">
           <tr className="text-[9px] font-semibold uppercase tracking-[0.16em] text-stone-500">
             <th scope="col" className="w-10 px-3 py-3">

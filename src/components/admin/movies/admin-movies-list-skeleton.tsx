@@ -44,7 +44,7 @@ export function AdminMoviesListSkeleton() {
         <div className="overflow-x-auto">
           <table
             aria-label="Movies catalog"
-            className="w-full min-w-[980px] border-collapse text-left"
+            className="admin-data-table w-full min-w-[980px] text-left"
           >
             <thead className="border-b border-white/[0.07] bg-white/[0.025]">
               <tr>

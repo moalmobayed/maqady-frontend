@@ -49,10 +49,10 @@ export function AdminActivityLog() {
             Review recent actions across your cinema operations.
           </p>
         </div>
-        <div className="flex min-h-11 items-center gap-3 border border-white/[0.08] bg-[#151311] px-4">
-          <Activity aria-hidden="true" className="size-4 text-orange-300" />
+        <div className="flex min-h-14 items-center gap-4 border border-white/[0.08] bg-[#151311] px-5">
+          <Activity aria-hidden="true" className="size-5 text-orange-300" />
           <div>
-            <p className="font-admin-display text-xl leading-none text-stone-100">
+            <p className="font-sans text-2xl font-semibold leading-none tracking-tight tabular-nums text-stone-100">
               {total.toLocaleString("en-GB")}
             </p>
             <p className="mt-1 text-[10px] uppercase tracking-[0.15em] text-stone-400">

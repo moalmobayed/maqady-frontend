@@ -94,7 +94,7 @@ export function AdminActivityTable({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[980px] text-left">
+      <table className="admin-data-table w-full min-w-[980px] text-left">
         <thead>
           <tr className="border-b border-white/[0.08] text-[10px] font-semibold uppercase tracking-[0.16em] text-stone-400">
             <th scope="col" className="pb-3 pr-4 font-medium">

@@ -124,7 +124,7 @@ export function AdminMovieShowtimesTab({
 
       {movie.showtimes.length > 0 ? (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[700px] border-collapse text-left">
+          <table className="admin-data-table w-full min-w-[700px] text-left">
             <thead className="border-b border-white/[0.06] text-[9px] uppercase tracking-[0.16em] text-stone-500">
               <tr>
                 <th scope="col" className="px-4 py-3">Date</th>

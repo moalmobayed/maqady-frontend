@@ -99,6 +99,29 @@ body {
   font-stretch: condensed;
 }
 
+.admin-data-table {
+  border-collapse: collapse;
+}
+
+.admin-data-table th,
+.admin-data-table td {
+  padding: 0.875rem 1rem;
+}
+
+.admin-data-table thead th {
+  border-bottom: 1px solid rgb(255 255 255 / 0.1);
+  background-color: #100e0d;
+}
+
+.admin-data-table tbody tr:not(:last-child) {
+  border-bottom: 1px solid rgb(255 255 255 / 0.07);
+}
+
+.admin-data-table tfoot th,
+.admin-data-table tfoot td {
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+}
+
 ::selection {
   background-color: var(--primary);
   color: var(--primary-foreground);

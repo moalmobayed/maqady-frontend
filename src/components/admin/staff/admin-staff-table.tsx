@@ -64,7 +64,7 @@ export function AdminStaffTable({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[880px] text-left">
+      <table className="admin-data-table w-full min-w-[880px] text-left">
         <thead>
           <tr className="border-b border-white/[0.08] bg-[#100e0d] text-[10px] font-medium uppercase tracking-[0.15em] text-stone-400">
             <th scope="col" className="px-4 py-3 font-medium">

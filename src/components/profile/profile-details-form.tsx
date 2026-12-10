@@ -1,8 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import type { AxiosResponse } from "axios";
 import { useState, type FormEvent } from "react";
 import { isAuthCustomer, type AuthCustomer } from "@/lib/auth/types";
+import { http } from "@/lib/http/client";
 
 type ProfileDetailsFormProps = {
   customer: AuthCustomer;
@@ -33,18 +35,13 @@ export function ProfileDetailsForm({ customer }: ProfileDetailsFormProps) {
     setFeedback("");
     setHasError(false);
 
-    let response: Response;
+    let response: AxiosResponse<unknown>;
     try {
-      response = await fetch("/api/profile", {
-        method: "PATCH",
-        cache: "no-store",
-        credentials: "same-origin",
-        headers: {
-          accept: "application/json",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ fullName, phone: phone.trim() || null }),
-      });
+      response = await http.patch<unknown>(
+        "/api/profile",
+        { fullName, phone: phone.trim() || null },
+        { validateStatus: () => true },
+      );
     } catch (error) {
       console.error("Profile update request failed:", error);
       setFeedback("We couldn't reach the account service. Please try again.");
@@ -53,18 +50,16 @@ export function ProfileDetailsForm({ customer }: ProfileDetailsFormProps) {
       return;
     }
 
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch (error) {
-      console.error("Profile update route returned invalid JSON:", error);
+    const payload = response.data;
+    if (typeof payload === "string") {
+      console.error("Profile update route returned invalid JSON.");
       setFeedback("The account service returned an unexpected response.");
       setHasError(true);
       setIsSaving(false);
       return;
     }
 
-    if (!response.ok) {
+    if (response.status < 200 || response.status >= 300) {
       setFeedback(
         getErrorMessage(payload) ?? "We couldn't update your profile. Please try again.",
       );

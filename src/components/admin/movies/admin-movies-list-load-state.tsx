@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/components/ui/icons";
 import { AdminMoviePrototypeNotice } from "./admin-movie-shared";
 import { AdminMoviesListSkeleton } from "./admin-movies-list-skeleton";
 

@@ -6,7 +6,7 @@ import {
   ArrowRight,
   Check,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import Link from "next/link";
 import {
   useRef,

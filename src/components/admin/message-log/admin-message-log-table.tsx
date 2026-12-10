@@ -1,4 +1,4 @@
-import { Eye, Mail, MessageCircle } from "lucide-react";
+import { Eye, Mail, MessageCircle } from "@/components/ui/icons";
 import type { AdminMessageLogEntry } from "@/lib/admin/message-log/types";
 
 function formatMessageTime(value: string) {

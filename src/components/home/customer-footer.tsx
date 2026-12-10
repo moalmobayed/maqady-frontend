@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Phone } from "lucide-react";
+import { Phone } from "@/components/ui/icons";
 import { SignInLink } from "@/components/auth/sign-in-link";
 import type { Cinema } from "@/lib/home/types";
 import { MotionReveal } from "./motion-reveal";

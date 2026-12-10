@@ -15,64 +15,23 @@ import type {
   Zone,
 } from "./types";
 
-/** Calls the admin API through the session proxy (`/api/admin/backend/...`). */
-const BASE = "/api/admin/backend";
+import { adminHttp, ApiError } from "@/lib/http/client";
 
 /** An API refusal, carrying the API's error code and details when it sent them. */
-export class AdminApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code: string | null,
-    readonly details: Record<string, unknown> | null,
-  ) {
-    super(message);
-  }
-}
+export { ApiError as AdminApiError };
 
-type Json = Record<string, unknown>;
-
-function isRecord(value: unknown): value is Json {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function errorOf(status: number, payload: unknown): AdminApiError {
-  const error = isRecord(payload) && isRecord(payload.error) ? payload.error : null;
-  const message =
-    (error && typeof error.message === "string" && error.message) ||
-    (isRecord(payload) && typeof payload.message === "string" && payload.message) ||
-    "Something went wrong. Please try again.";
-  return new AdminApiError(
-    message,
-    status,
-    error && typeof error.code === "string" ? error.code : null,
-    error && isRecord(error.details) ? error.details : null,
-  );
-}
-
+/** Calls the admin API through the session proxy (`/api/admin/backend/...`) with axios. */
 export async function call<T>(
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
   path: string,
   body?: unknown,
 ): Promise<T> {
-  const headers: Record<string, string> = { accept: "application/json" };
-  if (method === "POST") headers["idempotency-key"] = crypto.randomUUID();
-  if (body !== undefined) headers["content-type"] = "application/json";
-  const response = await fetch(`${BASE}/${path}`, {
-    method,
-    headers,
-    cache: "no-store",
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const response = await adminHttp.request<T>({ method, url: path, data: body });
   if (response.status === 204) return undefined as T;
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch {
-    if (response.ok) throw new AdminApiError("The admin service sent an unreadable answer.", 502, null, null);
+  if (response.data === "" || response.data === undefined) {
+    throw new ApiError("The admin service sent an unreadable answer.", 502);
   }
-  if (!response.ok) throw errorOf(response.status, payload);
-  return payload as T;
+  return response.data;
 }
 
 /** Every page of a cursor-paginated list. */

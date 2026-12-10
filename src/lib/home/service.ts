@@ -5,9 +5,9 @@ import {
   type HomeDataResult,
   type HomeLoadError,
 } from "./types";
+import { backendRequest, BackendUnreachableError, type BackendResponse } from "@/lib/http/server";
 
 const REQUEST_TIMEOUT_MS = 60_000;
-const DEFAULT_API_BASE_URL = "https://maqady-backend.vercel.app/api/v1";
 
 function failure(
   kind: HomeLoadError["kind"],
@@ -16,37 +16,17 @@ function failure(
   return { ok: false, error: { kind, message } };
 }
 
-function getHomeEndpoint(): URL | HomeDataResult {
-  const baseUrl =
-    process.env.MAQADY_API_BASE_URL?.trim() || DEFAULT_API_BASE_URL;
-
-  try {
-    const parsedBaseUrl = new URL(baseUrl);
-    if (parsedBaseUrl.protocol !== "http:" && parsedBaseUrl.protocol !== "https:") {
-      throw new Error("The API base URL must use HTTP or HTTPS.");
-    }
-
-    return new URL("home", `${parsedBaseUrl.toString().replace(/\/+$/, "")}/`);
-  } catch {
-    return failure(
-      "configuration",
-      "The Home data service URL is invalid. Check MAQADY_API_BASE_URL.",
-    );
-  }
-}
-
 async function fetchHomeData(): Promise<HomeDataResult> {
-  const endpoint = getHomeEndpoint();
-  if (!(endpoint instanceof URL)) return endpoint;
-
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    response = await backendRequest("home", { timeoutMs: REQUEST_TIMEOUT_MS });
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return failure(
+        "configuration",
+        "The Home data service URL is invalid. Check MAQADY_API_BASE_URL.",
+      );
+    }
     console.error("Home API request failed:", error);
     return failure(
       "network",
@@ -57,7 +37,7 @@ async function fetchHomeData(): Promise<HomeDataResult> {
   if (!response.ok) {
     console.error("Home API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"] ?? null,
     });
     return failure(
       "http",
@@ -67,11 +47,9 @@ async function fetchHomeData(): Promise<HomeDataResult> {
     );
   }
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    console.error("Home API returned invalid JSON:", error);
+  const payload = response.data;
+  if (typeof payload === "string") {
+    console.error("Home API returned invalid JSON.");
     return failure(
       "invalid-response",
       "The cinema service returned an unreadable response. Please try again.",

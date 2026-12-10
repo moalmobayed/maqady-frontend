@@ -7,13 +7,14 @@ import {
   Search,
   UserRound,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { SignInLink } from "@/components/auth/sign-in-link";
 import type { Movie } from "@/lib/home/types";
+import { http } from "@/lib/http/client";
 import { isMovieCatalogPage } from "@/lib/movies/types";
 import { MediaImage } from "./media-image";
 import { MotionReveal } from "./motion-reveal";
@@ -182,12 +183,13 @@ export function CustomerHeader({
           status: "now_showing",
           q: query,
         });
-        const response = await fetch(`/api/movies?${params.toString()}`, {
+        const response = await http.get<unknown>("/api/movies", {
+          params,
           signal: controller.signal,
-          headers: { accept: "application/json" },
+          validateStatus: () => true,
         });
-        const payload: unknown = await response.json();
-        if (!response.ok) {
+        const payload = response.data;
+        if (response.status < 200 || response.status >= 300) {
           const message =
             typeof payload === "object" &&
             payload !== null &&

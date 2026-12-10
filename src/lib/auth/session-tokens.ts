@@ -1,6 +1,8 @@
 // Shared by `src/proxy.ts` and the auth route handlers, so it must not import "server-only"
 // or `next/headers`.
 
+import axios, { type AxiosResponse } from "axios";
+
 export type AccountKind = "customer" | "staff";
 
 export type SessionTokens = {
@@ -138,14 +140,12 @@ export async function refreshSession(
   const endpoint = apiUrl(kind === "staff" ? "admin/auth/tokens" : "auth/tokens");
   if (!endpoint) return { kind: "unchanged" };
 
-  let response: Response;
+  let response: AxiosResponse<unknown>;
   try {
-    response = await fetch(endpoint, {
-      method: "POST",
-      cache: "no-store",
+    response = await axios.post<unknown>(endpoint.toString(), { refreshToken }, {
       headers: { accept: "application/json", "content-type": "application/json" },
-      body: JSON.stringify({ refreshToken }),
-      signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+      timeout: REFRESH_TIMEOUT_MS,
+      validateStatus: () => true,
     });
   } catch {
     return { kind: "unchanged" };
@@ -154,16 +154,12 @@ export async function refreshSession(
   if (response.status === 401 || response.status === 403 || response.status === 400) {
     return { kind: "ended" };
   }
-  if (!response.ok) return { kind: "unchanged" };
+  if (response.status < 200 || response.status >= 300) return { kind: "unchanged" };
 
-  try {
-    const payload: unknown = await response.json();
-    return isSessionTokens(payload)
-      ? { kind: "refreshed", tokens: payload }
-      : { kind: "unchanged" };
-  } catch {
-    return { kind: "unchanged" };
-  }
+  const payload = response.data;
+  return isSessionTokens(payload)
+    ? { kind: "refreshed", tokens: payload }
+    : { kind: "unchanged" };
 }
 
 function isDateString(value: unknown): value is string {

@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/ui/icons";
 import Link from "next/link";
 
 export function AdminMoviesListHeader({ total }: { total: number }) {

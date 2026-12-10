@@ -1,10 +1,8 @@
 import { cookies } from "next/headers";
 import { authJson } from "@/lib/auth/http";
 import { clearAuthSessionCookies } from "@/lib/auth/session-cookies";
-import {
-  ACCESS_TOKEN_COOKIE,
-  apiUrl,
-} from "@/lib/auth/session-tokens";
+import { ACCESS_TOKEN_COOKIE } from "@/lib/auth/session-tokens";
+import { backendRequest, BackendUnreachableError } from "@/lib/http/server";
 
 const SIGN_OUT_TIMEOUT_MS = 5_000;
 
@@ -31,17 +29,15 @@ async function endBackendSession(): Promise<void> {
   const accessToken = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
   if (!accessToken) return;
 
-  const endpoint = apiUrl("auth/sessions/current");
-  if (!endpoint) return;
-
   try {
-    await fetch(endpoint, {
+    await backendRequest("auth/sessions/current", {
       method: "DELETE",
-      cache: "no-store",
-      headers: { authorization: `Bearer ${accessToken}` },
-      signal: AbortSignal.timeout(SIGN_OUT_TIMEOUT_MS),
+      accessToken,
+      timeoutMs: SIGN_OUT_TIMEOUT_MS,
     });
   } catch (error) {
+    // An unconfigured API base URL was a silent no-op before; keep it that way.
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") return;
     console.error("Backend sign-out request failed:", error);
   }
 }

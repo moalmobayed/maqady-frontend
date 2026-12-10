@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
-import { Accessibility, Minus, Plus } from "lucide-react";
+import { Accessibility, Minus, Plus } from "@/components/ui/icons";
 import { useState } from "react";
 import { useToast } from "@/components/ui/toast-provider";
 import { AdminApiError, hallsApi, theatersApi } from "@/lib/admin/theaters/api";

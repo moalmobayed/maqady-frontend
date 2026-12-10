@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Search, UserPlus } from "lucide-react";
+import { Plus, Search, UserPlus } from "@/components/ui/icons";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import {

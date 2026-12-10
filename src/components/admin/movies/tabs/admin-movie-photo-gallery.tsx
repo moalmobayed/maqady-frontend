@@ -9,7 +9,7 @@ import {
   RotateCcw,
   Trash2,
   Upload,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import {
   useDeleteAdminMoviePhoto,

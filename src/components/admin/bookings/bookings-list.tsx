@@ -16,7 +16,7 @@ import {
   Store,
   Wallet,
   type LucideIcon,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";

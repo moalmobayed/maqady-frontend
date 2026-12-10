@@ -1,6 +1,6 @@
 "use client";
 
-import { CameraOff, QrCode, Sun, TriangleAlert, Volume2, VolumeX } from "lucide-react";
+import { CameraOff, QrCode, Sun, TriangleAlert, Volume2, VolumeX } from "@/components/ui/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type CameraState = "starting" | "on" | "blocked" | "none";

@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { CustomerFooter } from "@/components/home/customer-footer";
 import { CustomerFooterVisibility } from "@/components/home/customer-footer-visibility";
 import { CustomerHeader } from "@/components/home/customer-header";
+import { IconAnimator } from "@/components/ui/icons";
 import { SignedOutToast } from "@/components/ui/signed-out-toast";
 import { ThemeProvider } from "@/components/ui/theme-provider";
 import { ToastProvider } from "@/components/ui/toast-provider";
@@ -76,6 +77,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <body className="flex min-h-screen flex-col">
+        <IconAnimator />
         <QueryProvider>
           <ThemeProvider>
             <ToastProvider>

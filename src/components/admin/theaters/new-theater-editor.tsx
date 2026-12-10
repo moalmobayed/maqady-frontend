@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Eye, Minus, Plus } from "lucide-react";
+import { Eye, Minus, Plus } from "@/components/ui/icons";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AdminEditorTabs } from "@/components/admin/admin-editor-tabs";

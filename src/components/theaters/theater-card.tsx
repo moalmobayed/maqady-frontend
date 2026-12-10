@@ -6,7 +6,7 @@ import {
   Navigation,
   Phone,
   Ticket,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { MediaImage } from "@/components/home/media-image";
 import { formatCinemaTime } from "@/lib/home/cinema-time";
 import { isSellingTheater, type Theater } from "@/lib/theaters/types";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileDown, Hourglass, Mail, Pencil, Phone, RotateCcw, Send, UserRound } from "lucide-react";
+import { FileDown, Hourglass, Mail, Pencil, Phone, RotateCcw, Send, UserRound } from "@/components/ui/icons";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";

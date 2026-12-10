@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, LoaderCircle, RotateCw, X } from "lucide-react";
+import { AlertCircle, LoaderCircle, RotateCw, X } from "@/components/ui/icons";
 import { useEffect, useId, useRef } from "react";
 import { useAdminMessageDetail } from "@/lib/admin/message-log/queries";
 import type { AdminMessageLogEntry } from "@/lib/admin/message-log/types";

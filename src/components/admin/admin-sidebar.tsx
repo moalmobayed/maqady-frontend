@@ -15,7 +15,7 @@ import {
   Users,
   X,
   type LucideIcon,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignOutButton } from "@/components/profile/sign-out-button";

@@ -1,4 +1,4 @@
-import { LoaderCircle, RotateCcw } from "lucide-react";
+import { LoaderCircle, RotateCcw } from "@/components/ui/icons";
 import { useDeferredValue, useState } from "react";
 import { MediaImage } from "@/components/home/media-image";
 import type { Genre } from "@/lib/home/types";

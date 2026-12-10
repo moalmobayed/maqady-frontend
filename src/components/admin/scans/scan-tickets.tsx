@@ -19,7 +19,7 @@ import {
   TicketCheck,
   TriangleAlert,
   type LucideIcon,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ErrorBlock, LoadingBlock, PageTitle, primaryButton } from "@/components/admin/theaters/theater-ui";

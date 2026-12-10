@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { CircleCheck, CircleX, Info } from "lucide-react";
+import { CircleCheck, CircleX, Info } from "@/components/ui/icons";
 
 type ToastProps = {
   title?: string;

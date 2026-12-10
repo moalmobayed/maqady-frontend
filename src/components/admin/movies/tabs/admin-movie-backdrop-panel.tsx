@@ -1,6 +1,6 @@
 "use client";
 
-import { ImageOff, Upload } from "lucide-react";
+import { ImageOff, Upload } from "@/components/ui/icons";
 import { useState, type ChangeEvent } from "react";
 import { useUploadAdminMoviePhoto } from "@/lib/admin/movies/client-queries";
 import { validateAdminPhotoFile } from "@/lib/admin/photo-validation";

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ArrowLeft, Link2, LoaderCircle } from "lucide-react";
+import { AlertCircle, ArrowLeft, Link2, LoaderCircle } from "@/components/ui/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {

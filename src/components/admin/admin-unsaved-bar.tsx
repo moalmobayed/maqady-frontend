@@ -1,4 +1,4 @@
-import { AlertCircle } from "lucide-react";
+import { AlertCircle } from "@/components/ui/icons";
 
 /** The bar along the bottom of an admin editor while it has unsaved changes. */
 export function AdminUnsavedBar({

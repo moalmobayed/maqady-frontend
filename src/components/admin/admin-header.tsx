@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Menu, Search } from "lucide-react";
+import { Bell, Menu, Search } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 
 function CairoClock() {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, LoaderCircle, RotateCw } from "lucide-react";
+import { Activity, LoaderCircle, RotateCw } from "@/components/ui/icons";
 import { AdminActivityLogSkeleton } from "@/components/admin/activity/admin-activity-log-skeleton";
 import { AdminActivityTable } from "@/components/admin/activity/admin-activity-table";
 import { useAdminActivityInfinite } from "@/lib/admin/activity/queries";

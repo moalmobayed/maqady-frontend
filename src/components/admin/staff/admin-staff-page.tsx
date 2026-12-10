@@ -6,7 +6,7 @@ import {
   RotateCw,
   Search,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { useDeferredValue, useMemo, useState } from "react";
 import { AdminStaffForm } from "@/components/admin/staff/admin-staff-form";
 import { AdminStaffSkeleton } from "@/components/admin/staff/admin-staff-skeleton";

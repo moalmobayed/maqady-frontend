@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin } from "lucide-react";
+import { MapPin } from "@/components/ui/icons";
 import { useState } from "react";
 import type { Theater } from "@/lib/theaters/types";
 import { theaterHref } from "@/lib/slugs";

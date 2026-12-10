@@ -1,9 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
-import {
-  ACCESS_TOKEN_COOKIE,
-  apiUrl,
-} from "@/lib/auth/session-tokens";
+import { ACCESS_TOKEN_COOKIE } from "@/lib/auth/session-tokens";
+import { backendRequest, BackendUnreachableError, type BackendResponse } from "@/lib/http/server";
 import { isAuthCustomer, type AuthCustomer } from "@/lib/auth/types";
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -29,7 +27,7 @@ type ProfileMutationError = {
 };
 
 type ProfileApiResponse =
-  | { ok: true; response: Response }
+  | { ok: true; response: BackendResponse }
   | ProfileMutationError;
 
 type ProfileOperation = "update" | "password";
@@ -77,29 +75,22 @@ async function requestProfileApi(
     };
   }
 
-  const endpoint = apiUrl(path);
-  if (!endpoint) {
-    return {
-      ok: false,
-      status: 500,
-      message: "The account service is not configured correctly.",
-    };
-  }
-
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(path, {
       method,
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      accessToken,
+      data: body,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return {
+        ok: false,
+        status: 500,
+        message: "The account service is not configured correctly.",
+      };
+    }
     console.error("Profile mutation request failed:", { operation, error });
     return {
       ok: false,
@@ -112,7 +103,7 @@ async function requestProfileApi(
     console.error("Profile mutation API returned an unsuccessful response:", {
       operation,
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"] ?? null,
     });
     return {
       ok: false,
@@ -133,11 +124,9 @@ export async function updateCurrentProfile(
   const result = await requestProfileApi("update", "me", "PATCH", input);
   if (!result.ok) return result;
 
-  let payload: unknown;
-  try {
-    payload = await result.response.json();
-  } catch (error) {
-    console.error("Profile update API returned invalid JSON:", error);
+  const payload = result.response.data;
+  if (typeof payload === "string") {
+    console.error("Profile update API returned invalid JSON.");
     return {
       ok: false,
       status: 502,
@@ -181,26 +170,20 @@ export async function getCurrentProfile(): Promise<ProfileResult> {
     };
   }
 
-  const endpoint = apiUrl("me");
-  if (!endpoint) {
-    return {
-      ok: false,
-      kind: "unavailable",
-      message: "The profile service is not configured correctly.",
-    };
-  }
-
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    response = await backendRequest("me", {
+      accessToken,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return {
+        ok: false,
+        kind: "unavailable",
+        message: "The profile service is not configured correctly.",
+      };
+    }
     console.error("Profile API request failed:", error);
     return {
       ok: false,
@@ -220,7 +203,7 @@ export async function getCurrentProfile(): Promise<ProfileResult> {
   if (!response.ok) {
     console.error("Profile API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"] ?? null,
     });
     return {
       ok: false,
@@ -229,11 +212,9 @@ export async function getCurrentProfile(): Promise<ProfileResult> {
     };
   }
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    console.error("Profile API returned invalid JSON:", error);
+  const payload = response.data;
+  if (typeof payload === "string") {
+    console.error("Profile API returned invalid JSON.");
     return {
       ok: false,
       kind: "unavailable",

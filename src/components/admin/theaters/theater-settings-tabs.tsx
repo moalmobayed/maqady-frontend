@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, Check, Plus, X } from "lucide-react";
+import { CalendarClock, Check, Plus, X } from "@/components/ui/icons";
 import { useState } from "react";
 import {
   AdminMovieField,

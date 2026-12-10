@@ -10,7 +10,7 @@ import {
   MapPin,
   Phone,
   Sparkles,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { AdminEditorTab } from "@/components/admin/admin-editor-tabs";

@@ -1,5 +1,5 @@
 import "server-only";
-import { apiUrl } from "./session-tokens";
+import { backendRequest, BackendUnreachableError, type BackendResponse } from "@/lib/http/server";
 import { toAuthSession, type AuthSession } from "./types";
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -11,8 +11,8 @@ export type AuthServiceResult =
   | { ok: true; session: AuthSession }
   | { ok: false; status: number; message: string };
 
-function getEndpoint(operation: AuthOperation): URL | null {
-  return apiUrl(operation === "registration" ? "auth/registrations" : "auth/sessions");
+function getPath(operation: AuthOperation): string {
+  return operation === "registration" ? "auth/registrations" : "auth/sessions";
 }
 
 function getUpstreamError(
@@ -66,28 +66,21 @@ export async function requestAuthSession(
   operation: AuthOperation,
   input: SignInInput | RegistrationInput,
 ): Promise<AuthServiceResult> {
-  const endpoint = getEndpoint(operation);
-  if (!endpoint) {
-    return {
-      ok: false,
-      status: 500,
-      message: "The authentication service is not configured correctly.",
-    };
-  }
-
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(getPath(operation), {
       method: "POST",
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(input),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      data: input,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return {
+        ok: false,
+        status: 500,
+        message: "The authentication service is not configured correctly.",
+      };
+    }
     console.error("Authentication API request failed:", {
       operation,
       error,
@@ -103,7 +96,7 @@ export async function requestAuthSession(
     console.error("Authentication API returned an unsuccessful response:", {
       operation,
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"] ?? null,
     });
     return {
       ok: false,
@@ -111,21 +104,7 @@ export async function requestAuthSession(
     };
   }
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    console.error("Authentication API returned invalid JSON:", {
-      operation,
-      error,
-    });
-    return {
-      ok: false,
-      status: 502,
-      message: "The authentication service returned an unexpected response.",
-    };
-  }
-
+  const payload = response.data;
   const session = toAuthSession(payload);
   if (
     !session ||

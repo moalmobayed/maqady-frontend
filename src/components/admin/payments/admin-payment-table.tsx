@@ -1,4 +1,4 @@
-import { Eye } from "lucide-react";
+import { Eye } from "@/components/ui/icons";
 import type { AdminPayment } from "@/lib/admin/payments/types";
 import {
   formatPaymentAmount,

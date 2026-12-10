@@ -2,7 +2,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   type LucideIcon,
-} from "lucide-react";
+} from "@/components/ui/icons";
 
 export type OverviewKpi = {
   label: string;

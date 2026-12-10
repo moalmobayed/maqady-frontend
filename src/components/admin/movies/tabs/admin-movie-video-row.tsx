@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Check, ExternalLink, Film, Pencil, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ExternalLink, Film, Pencil, Trash2 } from "@/components/ui/icons";
 import type { AdminMovieVideo } from "@/lib/admin/movies/types";
 import { AdminMovieArtwork } from "../admin-movie-shared";
 

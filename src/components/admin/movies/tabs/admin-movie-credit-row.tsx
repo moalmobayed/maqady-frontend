@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { ArrowDown, ArrowUp, X } from "@/components/ui/icons";
 import { adminMovieCreditRoleOptions } from "@/lib/admin/movies/queries";
 import type {
   AdminMovieCredit,

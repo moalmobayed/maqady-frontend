@@ -5,7 +5,7 @@ import {
   Search,
   SlidersHorizontal,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { useState, type FormEventHandler } from "react";
 import type { Genre, MovieStatus } from "@/lib/home/types";
 import type {

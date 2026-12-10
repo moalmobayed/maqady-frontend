@@ -172,9 +172,9 @@ a.movie-status-link[aria-current="page"] {
   outline-offset: -2px;
 }
 
-/* Brand scrollbars: the orange thumb on the dark track. */
+/* Scrollbars: a quiet warm-grey thumb on the page colour, turning brand orange on hover. */
 html {
-  scrollbar-color: rgb(249 115 22 / 55%) var(--background);
+  scrollbar-color: #4a3f37 transparent;
 }
 
 * {
@@ -187,16 +187,23 @@ html {
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--background);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgb(249 115 22 / 55%);
-  border: 2px solid var(--background);
+  background: #4a3f37;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--primary);
+  background: #c2581d;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 .site-search-container:focus-within {
@@ -344,7 +351,7 @@ button:has(> svg:only-child):not([class^="bg-"]):not([class*=" bg-"]):focus-visi
   a[class*="inline-flex"][class*="px-"]:not([aria-disabled="true"]),
   a[class*="border"][class*="px-"]:not([aria-disabled="true"])
 ):is(:hover, :focus-visible, :active)
-  svg:not(.animate-spin) {
+  svg:not(.animate-spin):not([data-maqady-icon]) {
   animation: button-icon-rotate var(--icon-rotate-duration)
     cubic-bezier(0.2, 0.7, 0.2, 1) both;
   transform-origin: center;
@@ -357,7 +364,7 @@ button:has(> svg:only-child):not([class^="bg-"]):not([class*=" bg-"]):focus-visi
   a[class*="inline-flex"][class*="px-"]:not([aria-disabled="true"]),
   a[class*="border"][class*="px-"]:not([aria-disabled="true"])
 ):is(:hover, :focus-visible, :active)
-  svg:not(.animate-spin)
+  svg:not(.animate-spin):not([data-maqady-icon])
   > :is(path, circle, line, rect, polyline, polygon, ellipse) {
   stroke-dasharray: 1000;
   animation: button-icon-draw var(--icon-draw-duration)
@@ -371,7 +378,7 @@ button:has(> svg:only-child):not([class^="bg-"]):not([class*=" bg-"]):focus-visi
   a[class*="inline-flex"][class*="px-"]:not([aria-disabled="true"]),
   a[class*="border"][class*="px-"]:not([aria-disabled="true"])
 ):is(:hover, :focus-visible, :active)
-  svg:not(.animate-spin)
+  svg:not(.animate-spin):not([data-maqady-icon])
   > :is(path, circle, line, rect, polyline, polygon, ellipse):nth-child(2) {
   animation-delay: 200ms;
 }
@@ -383,7 +390,7 @@ button:has(> svg:only-child):not([class^="bg-"]):not([class*=" bg-"]):focus-visi
   a[class*="inline-flex"][class*="px-"]:not([aria-disabled="true"]),
   a[class*="border"][class*="px-"]:not([aria-disabled="true"])
 ):is(:hover, :focus-visible, :active)
-  svg:not(.animate-spin)
+  svg:not(.animate-spin):not([data-maqady-icon])
   > :is(path, circle, line, rect, polyline, polygon, ellipse):nth-child(3) {
   animation-delay: 400ms;
 }
@@ -587,7 +594,7 @@ button:has(> svg:only-child):not([class^="bg-"]):not([class*=" bg-"]):focus-visi
     a[class*="inline-flex"][class*="px-"],
     a[class*="border"][class*="px-"]
   ):is(:hover, :focus-visible, :active)
-    svg:not(.animate-spin) {
+    svg:not(.animate-spin):not([data-maqady-icon]) {
     animation: none;
   }
 
@@ -598,7 +605,7 @@ button:has(> svg:only-child):not([class^="bg-"]):not([class*=" bg-"]):focus-visi
     a[class*="inline-flex"][class*="px-"],
     a[class*="border"][class*="px-"]
   ):is(:hover, :focus-visible, :active)
-    svg:not(.animate-spin)
+    svg:not(.animate-spin):not([data-maqady-icon])
     > :is(path, circle, line, rect, polyline, polygon, ellipse) {
     animation: none;
     stroke-dasharray: none;

@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle, RefreshCw } from "lucide-react";
+import { LoaderCircle, RefreshCw } from "@/components/ui/icons";
 
 export function AdminMoviesListPagination({
   matches,

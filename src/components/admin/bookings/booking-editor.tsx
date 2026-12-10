@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banknote, Check, CreditCard, Search, UserRound, UserPlus, Users } from "lucide-react";
+import { Banknote, Check, CreditCard, Search, UserRound, UserPlus, Users } from "@/components/ui/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";

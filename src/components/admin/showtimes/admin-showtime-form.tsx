@@ -9,7 +9,7 @@ import {
   Clock3,
   LoaderCircle,
   Search,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";

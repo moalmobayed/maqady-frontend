@@ -2,6 +2,7 @@
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { Movie } from "@/lib/home/types";
+import { http } from "@/lib/http/client";
 import {
   isMovieDetailsResponse,
   isMovieShowtimesDetailResponse,
@@ -52,12 +53,12 @@ function responseError(payload: unknown, fallback: string): string {
 async function fetchMovieDetails(
   movieId: number,
 ): Promise<MovieDetailsQueryData> {
-  const response = await fetch(`/api/movies/${movieId}/details`, {
-    headers: { accept: "application/json" },
+  const response = await http.get<unknown>(`/api/movies/${movieId}/details`, {
+    validateStatus: () => true,
   });
-  const payload: unknown = await response.json();
+  const payload = response.data;
 
-  if (!response.ok) {
+  if (response.status < 200 || response.status >= 300) {
     throw new Error(
       responseError(payload, "We couldn't load this movie. Please try again."),
     );
@@ -116,12 +117,13 @@ async function fetchMovieCatalogPage(
   if (filters.castId !== null) params.set("cast", String(filters.castId));
   if (cursor) params.set("cursor", cursor);
 
-  const response = await fetch(`/api/movies?${params.toString()}`, {
-    headers: { accept: "application/json" },
+  const response = await http.get<unknown>("/api/movies", {
+    params,
+    validateStatus: () => true,
   });
-  const payload: unknown = await response.json();
+  const payload = response.data;
 
-  if (!response.ok) {
+  if (response.status < 200 || response.status >= 300) {
     const message =
       typeof payload === "object" &&
       payload !== null &&

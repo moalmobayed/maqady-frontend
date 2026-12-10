@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Clock3, Mail, MapPin, Navigation, Phone, UserRound, Users } from "lucide-react";
+import { Clock3, Mail, MapPin, Navigation, Phone, UserRound, Users } from "@/components/ui/icons";
 import { useMemo, useState } from "react";
 import { MediaImage } from "@/components/home/media-image";
 import { ErrorState, EmptyState } from "@/components/ui";

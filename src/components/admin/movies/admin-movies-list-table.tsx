@@ -7,7 +7,7 @@ import {
   Pencil,
   Trash2,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import Link from "next/link";
 import type { AdminMovieListItem } from "@/lib/admin/movies/types";
 import { AdminMovieArtwork, AdminMovieStatusBadge } from "./admin-movie-shared";

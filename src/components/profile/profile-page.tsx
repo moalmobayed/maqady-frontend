@@ -3,7 +3,7 @@ import {
   CalendarDays,
   CreditCard,
   UserRound,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { SignInLink } from "@/components/auth/sign-in-link";
 import { ChangePasswordForm } from "@/components/profile/change-password-form";
 import { ProfileDetailsForm } from "@/components/profile/profile-details-form";

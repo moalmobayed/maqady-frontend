@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { http } from "@/lib/http/client";
 
 export const authKeys = {
   all: ["auth"] as const,
@@ -19,15 +20,13 @@ export function useAuthSessionQuery() {
   return useQuery({
     queryKey: authKeys.session(),
     queryFn: async (): Promise<AuthSessionPayload> => {
-      const response = await fetch("/api/auth/session", {
-        cache: "no-store",
-        credentials: "same-origin",
-        headers: { accept: "application/json" },
+      const response = await http.get<unknown>("/api/auth/session", {
+        validateStatus: () => true,
       });
-      if (!response.ok) {
+      if (response.status < 200 || response.status >= 300) {
         throw new Error("The session service could not be reached.");
       }
-      const payload: unknown = await response.json();
+      const payload = response.data;
       if (
         typeof payload !== "object" ||
         payload === null ||
@@ -67,34 +66,24 @@ export function useAuthMutation() {
   return useMutation({
     mutationFn: async (input: AuthMutationInput): Promise<AuthMutationSuccess> => {
       const isCreateAccount = input.mode === "create-account";
-      const response = await fetch(
+      const response = await http.post<unknown>(
         isCreateAccount ? "/api/auth/registrations" : "/api/auth/sessions",
-        {
-          method: "POST",
-          cache: "no-store",
-          credentials: "same-origin",
-          headers: {
-            accept: "application/json",
-            "content-type": "application/json",
-          },
-          body: JSON.stringify(
-            isCreateAccount
-              ? {
-                  fullName: input.fullName,
-                  email: input.email,
-                  password: input.password,
-                }
-              : {
-                  email: input.email,
-                  password: input.password,
-                  rememberMe: input.rememberMe,
-                },
-          ),
-        },
+        isCreateAccount
+          ? {
+              fullName: input.fullName,
+              email: input.email,
+              password: input.password,
+            }
+          : {
+              email: input.email,
+              password: input.password,
+              rememberMe: input.rememberMe,
+            },
+        { validateStatus: () => true },
       );
 
-      const payload: unknown = await response.json();
-      if (!response.ok) {
+      const payload = response.data;
+      if (response.status < 200 || response.status >= 300) {
         const message =
           typeof payload === "object" &&
           payload !== null &&

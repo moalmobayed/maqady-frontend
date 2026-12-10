@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { http } from "@/lib/http/client";
 import { isHomeData, type HomeData } from "./types";
 
 export const homeKeys = {
@@ -9,12 +10,12 @@ export const homeKeys = {
 };
 
 async function fetchHomeData(): Promise<HomeData> {
-  const response = await fetch("/api/home", {
-    headers: { accept: "application/json" },
+  const response = await http.get<unknown>("/api/home", {
+    validateStatus: () => true,
   });
-  const payload: unknown = await response.json();
+  const payload = response.data;
 
-  if (!response.ok) {
+  if (response.status < 200 || response.status >= 300) {
     const message =
       typeof payload === "object" &&
       payload !== null &&

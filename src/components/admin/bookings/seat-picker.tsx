@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Accessibility } from "lucide-react";
+import { Accessibility } from "@/components/ui/icons";
 import { Fragment } from "react";
 import { bookingsApi } from "@/lib/admin/bookings/api";
 import type { ShowtimeSeatPage, Zone } from "@/lib/admin/bookings/types";

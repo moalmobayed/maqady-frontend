@@ -6,7 +6,7 @@ import {
   Landmark,
   Ticket,
   Wallet,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";

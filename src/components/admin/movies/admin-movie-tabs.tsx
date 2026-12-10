@@ -6,7 +6,7 @@ import {
   FileText,
   Images,
   UserRound,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import type { AdminMovieEditorTab } from "@/lib/admin/movies/types";
 import {
   AdminEditorTabs,

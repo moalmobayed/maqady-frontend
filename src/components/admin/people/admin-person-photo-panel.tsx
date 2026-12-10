@@ -1,6 +1,6 @@
 "use client";
 
-import { ImagePlus, LoaderCircle, Trash2, UserRound, X } from "lucide-react";
+import { ImagePlus, LoaderCircle, Trash2, UserRound, X } from "@/components/ui/icons";
 import { useRef, useState, type ChangeEvent } from "react";
 import { MediaImage } from "@/components/home/media-image";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";

@@ -1,7 +1,7 @@
 "use client";
 
 import { clock12 } from "@/lib/clock";
-import { Film, X } from "lucide-react";
+import { Film, X } from "@/components/ui/icons";
 import { useEffect, useId, useRef, useState } from "react";
 import type {
   AdminShowtimeCancellationPreview,

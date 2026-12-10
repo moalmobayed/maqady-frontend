@@ -7,7 +7,7 @@ import {
   Search,
   Trash2,
   UserRoundPen,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import Link from "next/link";
 import {
   useDeferredValue,

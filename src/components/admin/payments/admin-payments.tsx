@@ -9,7 +9,7 @@ import {
   LoaderCircle,
   RotateCw,
   Wallet,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { useMemo, useState } from "react";
 import { AdminPanel } from "@/components/admin/admin-panel";
 import { AdminPaymentDetailDrawer } from "@/components/admin/payments/admin-payment-detail-drawer";

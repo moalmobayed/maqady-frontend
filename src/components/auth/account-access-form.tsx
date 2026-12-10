@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, EyeOff, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, ShieldCheck } from "@/components/ui/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {

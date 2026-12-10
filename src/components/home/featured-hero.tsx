@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Info, Pause, Play, Ticket, Volume2, VolumeX } from "lucide-react";
+import { Info, Pause, Play, Ticket, Volume2, VolumeX } from "@/components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import type { FeaturedMovie } from "@/lib/home/types";
 import { MediaImage } from "./media-image";

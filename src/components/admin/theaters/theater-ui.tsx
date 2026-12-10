@@ -12,7 +12,7 @@ import {
   Moon,
   UtensilsCrossed,
   type LucideIcon,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AdminUnsavedBar } from "@/components/admin/admin-unsaved-bar";

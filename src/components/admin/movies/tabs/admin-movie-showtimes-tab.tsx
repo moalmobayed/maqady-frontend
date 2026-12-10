@@ -1,7 +1,7 @@
 "use client";
 
 import { clock12 } from "@/lib/clock";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays } from "@/components/ui/icons";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { AdminShowtimeItem, AdminShowtimesPage } from "@/lib/admin/showtimes/types";

@@ -1,7 +1,9 @@
 "use client";
 
-import { LogOut } from "lucide-react";
+import { LogOut } from "@/components/ui/icons";
+import type { AxiosResponse } from "axios";
 import { useState } from "react";
+import { http } from "@/lib/http/client";
 
 type SignOutButtonProps = {
   redirectTo?: "/#signed-out" | "/login";
@@ -22,13 +24,10 @@ export function SignOutButton({
     setIsSigningOut(true);
     setErrorMessage("");
 
-    let response: Response;
+    let response: AxiosResponse<unknown>;
     try {
-      response = await fetch("/api/auth/logout", {
-        method: "POST",
-        cache: "no-store",
-        credentials: "same-origin",
-        headers: { accept: "application/json" },
+      response = await http.post<unknown>("/api/auth/logout", undefined, {
+        validateStatus: () => true,
       });
     } catch (error) {
       console.error("Sign-out request failed:", error);
@@ -37,7 +36,7 @@ export function SignOutButton({
       return;
     }
 
-    if (!response.ok) {
+    if (response.status < 200 || response.status >= 300) {
       console.error("Sign-out request returned an unsuccessful response:", {
         status: response.status,
       });

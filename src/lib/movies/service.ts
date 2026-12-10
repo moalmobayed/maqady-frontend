@@ -21,11 +21,11 @@ import {
   type MovieShowtimesResult,
 } from "./types";
 import type { Movie } from "@/lib/home/types";
+import { backendRequest, BackendUnreachableError, type BackendResponse } from "@/lib/http/server";
 
 const REQUEST_TIMEOUT_MS = 60_000;
 const DEFAULT_CATALOG_PAGE_SIZE = 6;
 const FILTERED_CATALOG_PAGE_SIZE = 50;
-const DEFAULT_API_BASE_URL = "https://maqady-backend.vercel.app/api/v1";
 const FILTER_CURSOR_PREFIX = "filtered:";
 
 type JsonResult =
@@ -44,56 +44,51 @@ function failure(
   return { ok: false, error: { kind, message } };
 }
 
-function getApiEndpoint(path: string): URL | MovieCatalogError {
-  const baseUrl =
-    process.env.MAQADY_API_BASE_URL?.trim() || DEFAULT_API_BASE_URL;
+const CONFIGURATION_ERROR: MovieCatalogError = {
+  kind: "configuration",
+  message: "The movie service URL is invalid. Check MAQADY_API_BASE_URL.",
+};
 
+type ApiParams = URLSearchParams | Record<string, string>;
+
+/** GETs a public API path; an unreachable API comes back as a MovieCatalogError. */
+async function requestApi(
+  path: string,
+  params: ApiParams | undefined,
+  onNetworkError: (error: unknown) => MovieCatalogError,
+): Promise<BackendResponse | MovieCatalogError> {
   try {
-    const parsedBaseUrl = new URL(baseUrl);
-    if (parsedBaseUrl.protocol !== "http:" && parsedBaseUrl.protocol !== "https:") {
-      throw new Error("The API base URL must use HTTP or HTTPS.");
+    return await backendRequest(path, { params, timeoutMs: REQUEST_TIMEOUT_MS });
+  } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return CONFIGURATION_ERROR;
     }
-
-    return new URL(path, `${parsedBaseUrl.toString().replace(/\/+$/, "")}/`);
-  } catch {
-    return {
-      kind: "configuration",
-      message: "The movie service URL is invalid. Check MAQADY_API_BASE_URL.",
-    };
+    return onNetworkError(error);
   }
 }
 
-async function requestJson(
-  path: string | URL,
-  label: string,
-): Promise<JsonResult> {
-  const endpoint = path instanceof URL ? path : getApiEndpoint(path);
-  if (!(endpoint instanceof URL)) {
-    return { ok: false, error: endpoint };
-  }
+function isApiError(value: BackendResponse | MovieCatalogError): value is MovieCatalogError {
+  return "kind" in value;
+}
 
-  let response: Response;
-  try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-  } catch (error) {
+async function requestJson(
+  path: string,
+  label: string,
+  params?: ApiParams,
+): Promise<JsonResult> {
+  const response = await requestApi(path, params, (error) => {
     console.error(`${label} request failed:`, error);
     return {
-      ok: false,
-      error: {
-        kind: "network",
-        message: `We couldn't reach the ${label.toLowerCase()} service. Please try again shortly.`,
-      },
+      kind: "network",
+      message: `We couldn't reach the ${label.toLowerCase()} service. Please try again shortly.`,
     };
-  }
+  });
+  if (isApiError(response)) return { ok: false, error: response };
 
   if (!response.ok) {
     console.error(`${label} API returned an unsuccessful response:`, {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"] ?? null,
     });
     return {
       ok: false,
@@ -105,10 +100,8 @@ async function requestJson(
     };
   }
 
-  try {
-    return { ok: true, data: await response.json() };
-  } catch (error) {
-    console.error(`${label} API returned invalid JSON:`, error);
+  if (typeof response.data === "string") {
+    console.error(`${label} API returned invalid JSON.`);
     return {
       ok: false,
       error: {
@@ -117,58 +110,47 @@ async function requestJson(
       },
     };
   }
+  return { ok: true, data: response.data };
 }
 
-function buildCatalogUrl(
+function buildCatalogParams(
   query: MovieCatalogQuery,
   cursor: string | null | undefined,
-): URL | MovieCatalogError {
-  const endpoint = getApiEndpoint("movies");
-  if (!(endpoint instanceof URL)) return endpoint;
+): URLSearchParams {
+  const params = new URLSearchParams();
+  params.set("status", query.status);
+  params.set("limit", String(query.pageSize ?? DEFAULT_CATALOG_PAGE_SIZE));
 
-  endpoint.searchParams.set("status", query.status);
-  endpoint.searchParams.set(
-    "limit",
-    String(query.pageSize ?? DEFAULT_CATALOG_PAGE_SIZE),
-  );
-
-  if (query.query) endpoint.searchParams.set("q", query.query);
+  if (query.query) params.set("q", query.query);
   for (const genre of query.genres) {
-    endpoint.searchParams.append("genres", genre);
+    params.append("genres", genre);
   }
-  if (cursor) endpoint.searchParams.set("cursor", cursor);
+  if (cursor) params.set("cursor", cursor);
 
-  return endpoint;
+  return params;
 }
 
 async function requestCatalog(
   query: MovieCatalogQuery,
   cursor: string | null | undefined = query.cursor,
 ): Promise<MovieCatalogResult> {
-  const endpoint = buildCatalogUrl(query, cursor);
-  if (!(endpoint instanceof URL)) {
-    return failure(endpoint.kind, endpoint.message);
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-  } catch (error) {
-    console.error("Movie catalog request failed:", error);
-    return failure(
-      "network",
-      "We couldn't reach the movie service. Please try again shortly.",
-    );
-  }
+  const response = await requestApi(
+    "movies",
+    buildCatalogParams(query, cursor),
+    (error) => {
+      console.error("Movie catalog request failed:", error);
+      return {
+        kind: "network",
+        message: "We couldn't reach the movie service. Please try again shortly.",
+      };
+    },
+  );
+  if (isApiError(response)) return failure(response.kind, response.message);
 
   if (!response.ok) {
     console.error("Movie catalog API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"] ?? null,
     });
     return failure(
       "http",
@@ -176,11 +158,9 @@ async function requestCatalog(
     );
   }
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    console.error("Movie catalog API returned invalid JSON:", error);
+  const payload = response.data;
+  if (typeof payload === "string") {
+    console.error("Movie catalog API returned invalid JSON.");
     return failure(
       "invalid-response",
       "The movie service returned an unreadable response. Please try again.",
@@ -205,33 +185,19 @@ export async function getMovieCatalog(
 }
 
 export async function getMovieGenres(): Promise<MovieGenresResult> {
-  const endpoint = getApiEndpoint("genres");
-  if (!(endpoint instanceof URL)) {
-    return { ok: false, error: endpoint };
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-  } catch (error) {
+  const response = await requestApi("genres", undefined, (error) => {
     console.error("Movie genres request failed:", error);
     return {
-      ok: false,
-      error: {
-        kind: "network",
-        message: "We couldn't load movie filters. Please try again shortly.",
-      },
+      kind: "network",
+      message: "We couldn't load movie filters. Please try again shortly.",
     };
-  }
+  });
+  if (isApiError(response)) return { ok: false, error: response };
 
   if (!response.ok) {
     console.error("Movie genres API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"] ?? null,
     });
     return {
       ok: false,
@@ -242,11 +208,9 @@ export async function getMovieGenres(): Promise<MovieGenresResult> {
     };
   }
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    console.error("Movie genres API returned invalid JSON:", error);
+  const payload = response.data;
+  if (typeof payload === "string") {
+    console.error("Movie genres API returned invalid JSON.");
     return {
       ok: false,
       error: {
@@ -277,14 +241,10 @@ export async function getMoviePeople(): Promise<MoviePeopleResult> {
   let cursor: string | null = null;
 
   do {
-    const endpoint = getApiEndpoint("people");
-    if (!(endpoint instanceof URL)) {
-      return { ok: false, error: endpoint };
-    }
-    endpoint.searchParams.set("limit", "100");
-    if (cursor) endpoint.searchParams.set("cursor", cursor);
+    const params: Record<string, string> = { limit: "100" };
+    if (cursor) params.cursor = cursor;
 
-    const result = await requestJson(endpoint, "Movie cast");
+    const result = await requestJson("people", "Movie cast", params);
     if (!result.ok) return result;
     if (!isMoviePeopleResponse(result.data)) {
       console.error("Movie cast response did not match the expected contract.");

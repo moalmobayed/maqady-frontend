@@ -9,37 +9,28 @@ import {
   type TheatersLoadError,
   type TheatersResult,
 } from "./types";
+import { backendRequest, BackendUnreachableError } from "@/lib/http/server";
 
 const REQUEST_TIMEOUT_MS = 60_000;
-const DEFAULT_API_BASE_URL = "https://maqady-backend.vercel.app/api/v1";
 
 function failure(kind: TheatersLoadError["kind"], message: string): TheatersResult {
   return { ok: false, error: { kind, message } };
 }
 
-function endpoint(path: string) {
-  const baseUrl = process.env.MAQADY_API_BASE_URL?.trim() || DEFAULT_API_BASE_URL;
-  try {
-    const parsed = new URL(baseUrl);
-    if (!["http:", "https:"].includes(parsed.protocol)) throw new Error();
-    return new URL(path, `${parsed.toString().replace(/\/+$/, "")}/`);
-  } catch {
-    return null;
-  }
-}
-
 async function requestJson(path: string, label: string) {
-  const url = endpoint(path);
-  if (!url) return { ok: false as const, error: { kind: "configuration" as const, message: "The theater service URL is invalid." } };
   try {
-    const response = await fetch(url, { cache: "no-store", headers: { accept: "application/json" }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    const response = await backendRequest(path, { timeoutMs: REQUEST_TIMEOUT_MS });
     if (!response.ok) {
       if (response.status === 404) return { ok: false as const, error: { kind: "not-found" as const, message: "Theater not found." } };
       console.error(`${label} returned an unsuccessful response:`, response.status);
       return { ok: false as const, error: { kind: "http" as const, message: "We couldn't load the theater information. Please try again." } };
     }
-    return { ok: true as const, data: await response.json() as unknown };
+    if (typeof response.data === "string") throw new Error(`${label} returned invalid JSON.`);
+    return { ok: true as const, data: response.data };
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return { ok: false as const, error: { kind: "configuration" as const, message: "The theater service URL is invalid." } };
+    }
     console.error(`${label} request failed:`, error);
     return { ok: false as const, error: { kind: "network" as const, message: "We couldn't reach the theater service. Please try again shortly." } };
   }

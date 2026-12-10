@@ -1,4 +1,4 @@
-import { ChevronRight, LoaderCircle } from "lucide-react";
+import { ChevronRight, LoaderCircle } from "@/components/ui/icons";
 import { EmptyState, ErrorState } from "@/components/ui";
 import type { Movie, MovieStatus } from "@/lib/home/types";
 import type { MovieCatalogPage } from "@/lib/movies/types";

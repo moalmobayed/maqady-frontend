@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Check, LoaderCircle, Plus, Search, X } from "lucide-react";
+import { AlertCircle, Check, LoaderCircle, Plus, Search, X } from "@/components/ui/icons";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";

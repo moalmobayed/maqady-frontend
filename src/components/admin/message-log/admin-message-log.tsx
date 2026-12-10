@@ -6,7 +6,7 @@ import {
   Mail,
   MessageCircle,
   RotateCw,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { useMemo, useState } from "react";
 import { AdminMessageDetailDrawer } from "@/components/admin/message-log/admin-message-detail-drawer";
 import { AdminMessageLogSkeleton } from "@/components/admin/message-log/admin-message-log-skeleton";

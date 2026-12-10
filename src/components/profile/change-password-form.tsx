@@ -1,6 +1,8 @@
 "use client";
 
+import type { AxiosResponse } from "axios";
 import { useState, type FormEvent } from "react";
+import { http } from "@/lib/http/client";
 
 function getErrorMessage(payload: unknown): string | null {
   return typeof payload === "object" &&
@@ -24,18 +26,13 @@ export function ChangePasswordForm() {
     setFeedback("");
     setHasError(false);
 
-    let response: Response;
+    let response: AxiosResponse<unknown>;
     try {
-      response = await fetch("/api/profile/password", {
-        method: "PUT",
-        cache: "no-store",
-        credentials: "same-origin",
-        headers: {
-          accept: "application/json",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ currentPassword, newPassword }),
-      });
+      response = await http.put<unknown>(
+        "/api/profile/password",
+        { currentPassword, newPassword },
+        { validateStatus: () => true },
+      );
     } catch (error) {
       console.error("Password update request failed:", error);
       setFeedback("We couldn't reach the account service. Please try again.");
@@ -44,18 +41,16 @@ export function ChangePasswordForm() {
       return;
     }
 
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch (error) {
-      console.error("Password update route returned invalid JSON:", error);
+    const payload = response.data;
+    if (typeof payload === "string") {
+      console.error("Password update route returned invalid JSON.");
       setFeedback("The account service returned an unexpected response.");
       setHasError(true);
       setIsSaving(false);
       return;
     }
 
-    if (!response.ok) {
+    if (response.status < 200 || response.status >= 300) {
       setFeedback(
         getErrorMessage(payload) ?? "We couldn't change your password. Please try again.",
       );

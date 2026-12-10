@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
-import { ACCESS_TOKEN_COOKIE, apiUrl } from "@/lib/auth/session-tokens";
+import { ACCESS_TOKEN_COOKIE } from "@/lib/auth/session-tokens";
+import { backendRequest, BackendUnreachableError, type BackendResponse } from "@/lib/http/server";
 
 /**
  * Forwards the admin workspace's calls to the Maqady API with the staff session's access token,
@@ -25,6 +26,7 @@ const REQUEST_TIMEOUT_MS = 20_000;
 const EXPORT_TIMEOUT_MS = 120_000;
 
 type RouteContext = { params: Promise<{ path: string[] }> };
+type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 async function forward(request: Request, { params }: RouteContext): Promise<Response> {
   const { path } = await params;
@@ -45,16 +47,7 @@ async function forward(request: Request, { params }: RouteContext): Promise<Resp
     );
   }
 
-  const endpoint = apiUrl(target);
-  if (!endpoint) {
-    return Response.json({ message: "The admin service is not configured." }, { status: 500 });
-  }
-  endpoint.search = new URL(request.url).search;
-
-  const headers: Record<string, string> = {
-    accept: "application/json",
-    authorization: `Bearer ${accessToken}`,
-  };
+  const headers: Record<string, string> = {};
   const idempotencyKey = request.headers.get("idempotency-key");
   if (idempotencyKey) headers["idempotency-key"] = idempotencyKey;
 
@@ -64,16 +57,21 @@ async function forward(request: Request, { params }: RouteContext): Promise<Resp
     if (body) headers["content-type"] = "application/json";
   }
 
-  let response: Response;
+  let response: BackendResponse<ArrayBuffer | null>;
   try {
-    response = await fetch(endpoint, {
-      method: request.method,
+    response = await backendRequest<ArrayBuffer | null>(target, {
+      method: request.method as Method,
+      accessToken,
+      params: new URL(request.url).searchParams,
+      data: body || undefined,
       headers,
-      body,
-      cache: "no-store",
-      signal: AbortSignal.timeout(path[0] === "exports" ? EXPORT_TIMEOUT_MS : REQUEST_TIMEOUT_MS),
+      responseType: "arraybuffer",
+      timeoutMs: path[0] === "exports" ? EXPORT_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return Response.json({ message: "The admin service is not configured." }, { status: 500 });
+    }
     console.error("Admin API request failed:", error);
     return Response.json(
       { message: "We couldn't reach the admin service. Please try again." },
@@ -82,12 +80,13 @@ async function forward(request: Request, { params }: RouteContext): Promise<Resp
   }
 
   if (response.status === 204) return new Response(null, { status: 204 });
+  const contentType = response.headers["content-type"];
   const passOn: Record<string, string> = {
-    "content-type": response.headers.get("content-type") ?? "application/json",
+    "content-type": typeof contentType === "string" && contentType ? contentType : "application/json",
   };
-  const disposition = response.headers.get("content-disposition");
-  if (disposition) passOn["content-disposition"] = disposition;
-  return new Response(await response.arrayBuffer(), { status: response.status, headers: passOn });
+  const disposition = response.headers["content-disposition"];
+  if (typeof disposition === "string" && disposition) passOn["content-disposition"] = disposition;
+  return new Response(response.data, { status: response.status, headers: passOn });
 }
 
 export const GET = forward;

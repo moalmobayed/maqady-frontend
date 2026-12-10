@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { http } from "@/lib/http/client";
 import {
   isTheaterDetails,
   isTheaterShowtimes,
@@ -34,12 +35,12 @@ function responseError(payload: unknown, fallback: string): string {
 }
 
 async function fetchTheaters(): Promise<TheatersData> {
-  const response = await fetch("/api/theaters", {
-    headers: { accept: "application/json" },
+  const response = await http.get<unknown>("/api/theaters", {
+    validateStatus: () => true,
   });
-  const payload: unknown = await response.json();
+  const payload = response.data;
 
-  if (!response.ok) {
+  if (response.status < 200 || response.status >= 300) {
     throw new Error(
       responseError(payload, "We couldn't load the theaters. Please try again."),
     );
@@ -53,12 +54,12 @@ async function fetchTheaters(): Promise<TheatersData> {
 async function fetchTheaterDetails(
   id: number,
 ): Promise<TheaterDetailsQueryData> {
-  const response = await fetch(`/api/theaters/${id}/details`, {
-    headers: { accept: "application/json" },
+  const response = await http.get<unknown>(`/api/theaters/${id}/details`, {
+    validateStatus: () => true,
   });
-  const payload: unknown = await response.json();
+  const payload = response.data;
 
-  if (!response.ok) {
+  if (response.status < 200 || response.status >= 300) {
     throw new Error(
       responseError(payload, "We couldn't load the theater. Please try again."),
     );

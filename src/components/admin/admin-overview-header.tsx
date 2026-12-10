@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { Download } from "@/components/ui/icons";
 import { overviewRangeOptions } from "@/components/admin/overview-formatters";
 import type {
   AdminTheaterFilter,

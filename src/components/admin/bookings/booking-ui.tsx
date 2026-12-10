@@ -1,4 +1,4 @@
-import { CreditCard, Smartphone, Store, type LucideIcon } from "lucide-react";
+import { CreditCard, Smartphone, Store, type LucideIcon } from "@/components/ui/icons";
 import type {
   BookingPaymentStatus,
   BookingStatus,

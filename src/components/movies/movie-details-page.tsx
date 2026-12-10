@@ -15,7 +15,7 @@ import {
   MapPin,
   Play,
   Ticket,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { MediaImage } from "@/components/home/media-image";
 import { ErrorState } from "@/components/ui";
 import { MovieCard } from "@/components/movies/movie-card";

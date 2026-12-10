@@ -1,4 +1,4 @@
-import { MailPlus, Pencil } from "lucide-react";
+import { MailPlus, Pencil } from "@/components/ui/icons";
 import type { AdminStaff } from "@/lib/admin/staff/types";
 
 const roleLabels = {

@@ -308,9 +308,9 @@ export const ghostButton =
 export const dashedButton =
   "inline-flex h-10 items-center justify-center gap-2 border border-dashed border-white/30 px-3.5 text-sm font-semibold text-stone-300 transition hover:border-white/50 hover:text-white disabled:opacity-50";
 export const iconButton =
-  "inline-flex size-9 items-center justify-center border border-white/20 text-stone-100 transition hover:border-white/40 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex size-10 items-center justify-center border border-white/20 text-stone-100 transition hover:border-white/40 disabled:cursor-not-allowed disabled:opacity-40";
 export const dangerIconButton =
-  "inline-flex size-9 items-center justify-center border border-rose-400/40 text-rose-300 transition hover:border-rose-300 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex size-10 items-center justify-center border border-rose-400/40 text-rose-300 transition hover:border-rose-300 disabled:cursor-not-allowed disabled:opacity-40";
 
 /** The bar along the bottom while a tab has unsaved changes; the same bar as the movie editor's. */
 export function UnsavedBar({

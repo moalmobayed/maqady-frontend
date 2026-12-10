@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Menu, Search } from "@/components/ui/icons";
+import { Menu, Search } from "@/components/ui/icons";
 import { useEffect, useState } from "react";
 
 function CairoClock() {
@@ -70,22 +70,6 @@ export function AdminHeader({
       </label>
       <div className="ml-auto flex items-center gap-3 sm:gap-5">
         <CairoClock />
-        <details className="relative">
-          <summary
-            aria-label="Notifications"
-            className="relative flex size-9 cursor-pointer list-none items-center justify-center border border-white/[0.1] bg-[#151311] text-stone-200 hover:border-white/20 hover:text-white [&::-webkit-details-marker]:hidden"
-          >
-            <Bell aria-hidden="true" className="size-4" />
-          </summary>
-          <div className="absolute right-0 top-11 z-30 w-64 border border-white/10 bg-[#181513] p-4 shadow-xl">
-            <p className="text-sm font-medium uppercase tracking-wider">
-              Notifications
-            </p>
-            <p className="mt-2 text-sm leading-5 text-stone-300">
-              Notifications are not available yet.
-            </p>
-          </div>
-        </details>
       </div>
     </header>
   );

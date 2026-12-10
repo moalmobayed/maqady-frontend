@@ -227,28 +227,26 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
               <p className="mt-1 text-sm leading-6 text-white/60">
                 Try Maqady in one click. Both use the password {DEMO_PASSWORD}.
               </p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <div className="mt-4 grid grid-cols-2 gap-3">
                 {DEMO_ACCOUNTS.map((account) => (
                   <button
                     key={account.kind}
                     type="button"
                     disabled={isSubmitting}
                     onClick={() => signInAsDemo(account)}
-                    className="flex min-h-14 items-center gap-3 border border-white/25 px-4 py-2 text-left transition-colors hover:border-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-none border border-white/25 bg-black/30 p-4 text-center transition-colors hover:border-primary hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-44"
                   >
                     <account.Icon
                       aria-hidden="true"
-                      className="size-5 shrink-0 text-primary"
+                      className="size-9 shrink-0 text-primary"
                     />
-                    <span className="min-w-0">
-                      <span className="block text-[15px] font-bold text-white">
-                        {demoKind === account.kind
-                          ? "Signing in..."
-                          : account.label}
-                      </span>
-                      <span className="block truncate text-xs text-white/55">
-                        {account.email}
-                      </span>
+                    <span className="block text-base font-bold uppercase tracking-wider text-white sm:text-lg">
+                      {demoKind === account.kind
+                        ? "Signing in..."
+                        : account.label}
+                    </span>
+                    <span className="block max-w-full break-all text-xs text-white/55">
+                      {account.email}
                     </span>
                   </button>
                 ))}

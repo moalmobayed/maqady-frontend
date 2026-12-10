@@ -3,6 +3,7 @@
 import {
   Accessibility,
   Baby,
+  Building2,
   Car,
   CircleAlert,
   CircleParking,
@@ -18,6 +19,7 @@ import { AdminUnsavedBar } from "@/components/admin/admin-unsaved-bar";
 import { formatEgp } from "@/components/admin/overview-formatters";
 import type {
   Facility,
+  Image,
   HallFormat,
   HallStatus,
   Money,
@@ -80,6 +82,39 @@ function Badge({ label, className }: { label: string; className: string }) {
       className={`inline-flex h-[26px] items-center whitespace-nowrap px-2.5 text-xs font-semibold ${className}`}
     >
       {label}
+    </span>
+  );
+}
+
+/** The URL of the smallest variant at least `minWidth` wide (else the largest); null when there is none. */
+export function imageUrl(image: Image | null | undefined, minWidth = 0): string | null {
+  const variants = image?.variants?.filter((variant) => typeof variant?.url === "string" && variant.url) ?? [];
+  if (variants.length === 0) return null;
+  const sorted = [...variants].sort((a, b) => a.width - b.width);
+  return (sorted.find((variant) => variant.width >= minWidth) ?? sorted[sorted.length - 1]).url;
+}
+
+function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return words.slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "?";
+}
+
+/** A theater's cover as a small 16:10 thumbnail; its initials on a building mark when it has no cover. */
+export function TheaterThumb({ name, cover }: { name: string; cover: Image | null }) {
+  const src = imageUrl(cover, 128);
+  if (src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- media hosts vary by environment; a 64px thumbnail needs no optimizer
+      <img src={src} alt="" loading="lazy" className="h-11 w-16 shrink-0 bg-[#2a2420] object-cover" />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="relative flex h-11 w-16 shrink-0 items-center justify-center bg-[#2a2420] font-mono text-sm font-bold tracking-[0.06em] text-stone-300"
+    >
+      <Building2 className="absolute right-1 top-1 size-3 text-stone-500" />
+      {initials(name)}
     </span>
   );
 }

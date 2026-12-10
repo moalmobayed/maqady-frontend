@@ -135,3 +135,38 @@ export type AdminShowtimeCancellationPreview = {
   smsCount: number;
 };
 
+
+/** A movie the scheduling form offers: only Now showing movies can be scheduled. */
+export type AdminShowtimeMovieOption = {
+  id: number;
+  title: string;
+  runtimeMinutes: number;
+  ageRating: string;
+};
+
+/** A theater the scheduling form offers, in any status (the backend schedules by hall). */
+export type AdminShowtimeTheaterOption = {
+  id: number;
+  name: string;
+  status: string;
+  hallCount: number;
+};
+
+/** An active hall of the selected theater. */
+export type AdminShowtimeHallOption = {
+  id: number;
+  name: string;
+  format: string;
+  seatCount: number;
+};
+
+export type AdminShowtimeFormOptions = {
+  movies: AdminShowtimeMovieOption[];
+  /** Coming soon movies, which must be set to Now showing before they can be scheduled. */
+  comingSoonCount: number;
+  theaters: AdminShowtimeTheaterOption[];
+};
+
+export type AdminShowtimeOptionsResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; status: number; message: string };

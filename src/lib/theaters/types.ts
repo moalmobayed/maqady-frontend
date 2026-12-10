@@ -21,7 +21,8 @@ export type TheatersData = { items: Theater[]; total: number; totalHalls?: numbe
 export type TheaterHall = { id: number; name: string; seatCount: number; wheelchairCount: number };
 export type TheaterPhoto = { id: number; kind?: string; caption: string | null; image: ImageAsset };
 export type WeeklyHour = { weekday: number; closed: boolean; opens: string | null; closes: string | null; closesNextDay: boolean };
-export type SpecialDate = WeeklyHour & { cinemaDate: string; specialDateLabel: string | null };
+/** A special date of the next 7 cinema days (contract `SpecialDateResponse`): it replaces that day's weekly hours. */
+export type SpecialDate = { id?: number; cinemaDate: string; label: string | null; closed: boolean; opens: string | null; closes: string | null; closesNextDay: boolean };
 export type TheaterDetails = Theater & {
   transitInfo: string | null; parkingInfo: string | null; email: string | null;
   phones: { label: string; number: string }[]; photos: TheaterPhoto[];
@@ -85,10 +86,10 @@ function isWeeklyHour(value: unknown): value is WeeklyHour {
     isNullableString(value.opens) && isNullableString(value.closes) && typeof value.closesNextDay === "boolean";
 }
 function isSpecialDate(value: unknown): value is SpecialDate {
-  if (!isRecord(value)) return false;
-  const cinemaDate = value.cinemaDate;
-  const specialDateLabel = value.specialDateLabel;
-  return isWeeklyHour(value) && isDateOnly(cinemaDate) && isNullableString(specialDateLabel);
+  // Contract: { id, cinemaDate, label, closed, opens, closes, closesNextDay } (no weekday).
+  return isRecord(value) && (value.id === undefined || isPositiveInteger(value.id)) && isDateOnly(value.cinemaDate) &&
+    (value.label === undefined || isNullableString(value.label)) && typeof value.closed === "boolean" &&
+    isNullableString(value.opens) && isNullableString(value.closes) && typeof value.closesNextDay === "boolean";
 }
 function isTheaterHall(value: unknown): value is TheaterHall {
   return isRecord(value) && isPositiveInteger(value.id) && isString(value.name) && isNonNegativeInteger(value.seatCount) && isNonNegativeInteger(value.wheelchairCount);

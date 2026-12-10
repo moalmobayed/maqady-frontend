@@ -1,6 +1,11 @@
-import type {
-  AdminPersonCreatePayload,
-  AdminPersonUpdatePayload,
+import {
+  ADMIN_CHARACTER_ROLES,
+  ADMIN_CREDIT_CHARACTER_MAX_LENGTH,
+  ADMIN_PERSON_CREDITS_MAX,
+  isAdminCreditRole,
+  type AdminPersonCreatePayload,
+  type AdminPersonCreditsPayload,
+  type AdminPersonUpdatePayload,
 } from "./types";
 
 const roles = new Set([
@@ -116,4 +121,53 @@ export function parseAdminPersonUpdatePayload(
   value: unknown,
 ): AdminPersonUpdatePayload | null {
   return parseAdminPersonCreatePayload(value);
+}
+
+/** Validates a `ReplacePersonCreditsRequest` body before it is forwarded. */
+export function parseAdminPersonCreditsPayload(
+  value: unknown,
+): AdminPersonCreditsPayload | null {
+  if (
+    !isRecord(value) ||
+    Object.keys(value).some((key) => key !== "credits") ||
+    !Array.isArray(value.credits) ||
+    value.credits.length > ADMIN_PERSON_CREDITS_MAX
+  ) {
+    return null;
+  }
+
+  const seen = new Set<string>();
+  const credits: AdminPersonCreditsPayload["credits"] = [];
+  for (const credit of value.credits) {
+    if (
+      !isRecord(credit) ||
+      Object.keys(credit).some(
+        (key) => !["movieId", "role", "characterName"].includes(key),
+      ) ||
+      typeof credit.movieId !== "number" ||
+      !Number.isSafeInteger(credit.movieId) ||
+      credit.movieId <= 0 ||
+      !isAdminCreditRole(credit.role)
+    ) {
+      return null;
+    }
+
+    const rawCharacter = credit.characterName ?? null;
+    if (rawCharacter !== null && typeof rawCharacter !== "string") return null;
+    const characterName = rawCharacter?.trim() || null;
+    if (
+      characterName &&
+      (characterName.length > ADMIN_CREDIT_CHARACTER_MAX_LENGTH ||
+        !ADMIN_CHARACTER_ROLES.includes(credit.role))
+    ) {
+      return null;
+    }
+
+    const key = `${credit.movieId}:${credit.role}`;
+    if (seen.has(key)) return null;
+    seen.add(key);
+    credits.push({ movieId: credit.movieId, role: credit.role, characterName });
+  }
+
+  return { credits };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Check, Film, Pencil, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ExternalLink, Film, Pencil, Trash2 } from "lucide-react";
 import type { AdminMovieVideo } from "@/lib/admin/movies/types";
 import { AdminMovieArtwork } from "../admin-movie-shared";
 
@@ -45,7 +45,13 @@ export function AdminMovieVideoRow({
           <ArrowDown aria-hidden="true" className="size-3.5" />
         </button>
       </div>
-      <div className="relative">
+      <a
+        href={video.youtubeUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Watch ${video.title} on YouTube (opens in a new tab)`}
+        className="relative block"
+      >
         <AdminMovieArtwork
           tone={artworkTones[index % artworkTones.length]}
           title=""
@@ -55,17 +61,24 @@ export function AdminMovieVideoRow({
         <span className="absolute bottom-1 right-1 bg-black/80 px-1 text-[9px] text-white">
           {video.duration}
         </span>
-      </div>
+      </a>
       <div className="min-w-0">
         <p className="truncate text-sm font-medium text-stone-100">
           {video.title}
         </p>
-        <p className="mt-1 flex items-center gap-1.5 text-[10px] text-stone-500">
-          <Film aria-hidden="true" className="size-3" />
-          {video.kind} ·{" "}
-          {video.fileName
-            ? `Local file · ${video.fileName}`
-            : `YouTube · ${video.youtubeUrl}`}
+        <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[10px] text-stone-500">
+          <Film aria-hidden="true" className="size-3 shrink-0" />
+          <span className="shrink-0 capitalize">{video.kind} · YouTube ·</span>
+          <a
+            href={video.youtubeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-w-0 items-center gap-1 text-stone-400 underline-offset-2 hover:text-orange-300 hover:underline"
+          >
+            <span className="truncate">{video.youtubeUrl}</span>
+            <ExternalLink aria-hidden="true" className="size-3 shrink-0" />
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2 sm:justify-end">

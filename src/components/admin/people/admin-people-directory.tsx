@@ -561,12 +561,12 @@ export function AdminPeopleDirectory({
                   {person.fullName}
                 </Link>
               </h2>
-              <div className="mt-2 flex min-h-6 flex-wrap justify-center gap-1">
+              <div className="mt-2 flex min-h-6 w-full flex-wrap content-center items-center justify-center gap-1">
                 {person.roles.length > 0 ? (
                   person.roles.map((role) => (
                     <span
                       key={role}
-                      className="border border-white/[0.1] px-1.5 py-0.5 text-[10px] text-stone-300"
+                      className="inline-flex h-5 items-center justify-center border border-white/[0.1] px-1.5 text-center text-[10px] leading-none text-stone-300"
                     >
                       {roleLabel(role)}
                     </span>

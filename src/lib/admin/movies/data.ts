@@ -351,9 +351,16 @@ function movieItem(value: unknown, index: number): AdminMovieListItem {
     videoCount: count(item.videoCount, `${path}.videoCount`),
     creditCount: count(item.creditCount, `${path}.creditCount`),
     updatedAt,
-    showtimeCount: null,
-    revenue30d: null,
+    showtimeCount: isNonNegativeInteger(item.showtimeCount) ? item.showtimeCount : null,
+    revenue30d: revenueAmount(item.revenue30d),
   };
+}
+
+/** Piastres of the list's 30-day takings, or null when the backend doesn't send them. */
+function revenueAmount(value: unknown): number | null {
+  if (typeof value !== "object" || value === null) return null;
+  const amount = (value as { amount?: unknown }).amount;
+  return isNonNegativeInteger(amount) ? amount : null;
 }
 
 export function mapAdminMoviesPage(value: unknown): AdminMoviesPage {
@@ -595,7 +602,7 @@ export function isAdminMoviesPage(value: unknown): value is AdminMoviesPage {
       isNonNegativeInteger(item.creditCount) &&
       (item.showtimeCount === null ||
         isNonNegativeInteger(item.showtimeCount)) &&
-      item.revenue30d === null &&
+      (item.revenue30d === null || isNonNegativeInteger(item.revenue30d)) &&
       isImageAsset(item.poster) &&
       (item.featuredPosition === null ||
         isNonNegativeInteger(item.featuredPosition)) &&

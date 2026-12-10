@@ -183,7 +183,7 @@ export function TheaterDetailsPage({
               <div className="space-y-2">
                 {theater.specialDates.slice(0, 7).map((specialDate) => (
                   <div key={specialDate.cinemaDate} className="flex items-center justify-between gap-3 border-l-2 border-primary bg-primary/10 px-3 py-3 text-xs text-white/75">
-                    <span>{dateLabel(specialDate.cinemaDate)} · {specialDate.specialDateLabel ?? "Special hours"}</span>
+                    <span>{dateLabel(specialDate.cinemaDate)} · {specialDate.label?.trim() || "Special hours"}</span>
                     <span className="shrink-0 font-mono">{formatHours(specialDate)}</span>
                   </div>
                 ))}

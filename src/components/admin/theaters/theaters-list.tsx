@@ -24,6 +24,7 @@ import {
   PageTitle,
   StatCard,
   TheaterStatusBadge,
+  TheaterThumb,
   dangerIconButton,
   egp,
   formatCount,
@@ -115,11 +116,7 @@ export function TheatersList() {
                   className={`${GRID} items-center border-t border-white/[0.07] px-4 py-3 text-sm`}
                 >
                   <Link href={href} role="cell" className="flex min-w-0 items-center gap-3 text-stone-100">
-                    <span
-                      aria-hidden="true"
-                      className="h-11 w-16 shrink-0 bg-[#2a2420] bg-cover bg-center"
-                      style={theater.cover ? { backgroundImage: `url("${theater.cover.url}")` } : undefined}
-                    />
+                    <TheaterThumb name={theater.name} cover={theater.cover} />
                     <span className="flex min-w-0 flex-col gap-1">
                       <span className="text-[15px] font-bold">{theater.name}</span>
                       <span className="truncate text-xs text-stone-400">

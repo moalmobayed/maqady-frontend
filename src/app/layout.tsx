@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
 import { cookies, headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
@@ -40,12 +40,30 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const SITE_DESCRIPTION =
+  "Movies now showing across Cairo and Giza. Pick a cinema and a showtime, choose your seats and book in seconds with Maqady.";
+
 export const metadata: Metadata = {
-  title: "Maqady Cinema",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  title: "Maqady · Book cinema tickets in Cairo",
   applicationName: "Maqady",
-  description:
-    "Discover movies, explore cinemas, and reserve your seats with Maqady.",
+  description: SITE_DESCRIPTION,
+  keywords: ["Maqady", "cinema", "movie tickets", "Cairo", "Giza", "showtimes", "seat booking"],
+  openGraph: {
+    type: "website",
+    siteName: "Maqady",
+    title: "Maqady · Book cinema tickets in Cairo",
+    description: SITE_DESCRIPTION,
+    locale: "en_EG",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Maqady · Book cinema tickets in Cairo",
+    description: SITE_DESCRIPTION,
+  },
 };
+
+export const viewport: Viewport = { themeColor: "#111214", colorScheme: "dark" };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const isAdminRoute =

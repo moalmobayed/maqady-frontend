@@ -29,7 +29,9 @@ export const HALL_FORMATS = [
 ] as const;
 export type HallFormat = (typeof HALL_FORMATS)[number];
 
-export type Image = { url: string; alt: string } & Record<string, unknown>;
+export type ImageVariant = { name: string; url: string; width: number; height: number };
+/** The contract's `Image`: alt text and the same picture in web sizes, smallest first. */
+export type Image = { alt: string | null; variants: ImageVariant[] };
 export type Phone = { label: string; number: string };
 export type OpenState = { isOpen: boolean; closesAt: string | null; nextOpensAt: string | null };
 

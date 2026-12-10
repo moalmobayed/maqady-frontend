@@ -236,9 +236,12 @@
   - **Done when:** seats map consistently to halls and unauthorized
     users are denied.
 - [ ] **T33 --- Implement Admin Showtimes (`/admin/showtimes`)**
-  - Create/update/archive showtimes.
+  - Read and create showtimes through the authenticated admin API.
+  - Update zone prices through the authenticated showtime detail route.
+  - Update/archive showtimes when their mutation contracts are provided.
   - Prevent conflicting showtimes in the same hall.
-  - **Done when:** conflicts are rejected with clear feedback.
+  - **Done when:** live list/create operations and authoritative conflicts
+    are verified; update/archive mutations are connected.
 - [ ] **T34 --- Implement Admin Bookings (`/admin/bookings`)**
   - Search/filter bookings and inspect permitted booking details.
   - **Done when:** booking/payment status comes from a trusted

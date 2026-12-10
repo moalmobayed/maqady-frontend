@@ -8,6 +8,9 @@ export type AdminShowtime = {
   startsAt: string;
   endsAt: string;
   soldPercent: number;
+  seatCapacity?: number;
+  seatsSold?: number;
+  status?: string;
 };
 
 export const demoShowtimeWeek = [
@@ -21,13 +24,14 @@ export const demoShowtimeWeek = [
 ] as const;
 
 export const demoTheaters = [
-  "Zamalek",
-  "New Cairo",
-  "Sheikh Zayed",
-  "Maadi",
+  "VOX City Centre Almaza",
 ] as const;
 
 export const demoMovies = [
+  { id: "mahmoud", title: "Mahmoud El Tany", runtimeMinutes: 150 },
+  { id: "matloub", title: "Matloub Aaeleyan", runtimeMinutes: 135 },
+  { id: "wala", title: "Wala Kan Ala El-Bal", runtimeMinutes: 105 },
+  { id: "naseeb", title: "Naseeb", runtimeMinutes: 135 },
   { id: "kira", title: "Kira & El Gin", runtimeMinutes: 175 },
   { id: "passage", title: "The Passage", runtimeMinutes: 150 },
   { id: "knight", title: "The Knight and the Princess", runtimeMinutes: 95 },
@@ -45,6 +49,8 @@ export const demoHalls = [
   { id: 4, name: "Hall 4", capacity: 92 },
   { id: 5, name: "Hall 5", capacity: 294 },
   { id: 6, name: "Hall 6", capacity: 76 },
+  { id: 72, name: "Hall 9", capacity: 192 },
+  { id: 73, name: "Hall 10", capacity: 192 },
 ] as const;
 
 const referenceShowtimes: Omit<AdminShowtime, "id">[] = [

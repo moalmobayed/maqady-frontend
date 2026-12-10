@@ -1,20 +1,70 @@
 "use client";
 
-import { AlertCircle, ArrowLeft, CalendarDays, Check, Clock3 } from "lucide-react";
-import Link from "next/link";
-import { useMemo, useState } from "react";
 import {
-  demoHalls,
-  demoMovies,
-  demoShowtimeWeek,
+  AlertCircle,
+  ArrowLeft,
+  CalendarDays,
+  Check,
+  Clock3,
+  LoaderCircle,
+} from "lucide-react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import {
   demoTheaters,
   formatDemoDate,
   formatDuration,
-  hasDemoConflict,
 } from "@/lib/admin/showtimes/demo-data";
+import type { AdminShowtimeCheckResult } from "@/lib/admin/showtimes/types";
 
-const formDates = demoShowtimeWeek.slice(0, 5);
-const suggestedTimes = ["13:00", "16:00", "16:45", "17:15", "18:45", "20:15", "21:30", "23:20"];
+const formDates = [
+  "2026-12-10",
+  "2026-12-11",
+  "2026-12-12",
+  "2026-12-13",
+  "2026-12-14",
+  "2026-12-15",
+  "2026-12-16",
+];
+const formMovies = [
+  { id: "mahmoud", backendId: 1, title: "Mahmoud El Tany", runtimeMinutes: 150 },
+  { id: "matloub", backendId: 2, title: "Matloub Aaeleyan", runtimeMinutes: 135 },
+  { id: "wala", backendId: 5, title: "Wala Kan Ala El-Bal", runtimeMinutes: 105 },
+  { id: "naseeb", backendId: 8, title: "Naseeb", runtimeMinutes: 135 },
+];
+const formHalls = [
+  { id: 1, name: "Hall 1", capacity: 192 },
+  { id: 2, name: "Hall 2", capacity: 192 },
+  { id: 3, name: "Hall 3", capacity: 192 },
+  { id: 4, name: "Hall 4", capacity: 192 },
+  { id: 5, name: "Hall 5", capacity: 192 },
+  { id: 6, name: "Hall 6", capacity: 192 },
+  { id: 7, name: "Hall 7", capacity: 192 },
+  { id: 8, name: "Hall 8", capacity: 192 },
+  { id: 72, name: "Hall 9", capacity: 192 },
+  { id: 73, name: "Hall 10", capacity: 192 },
+];
+
+function getSuggestionTime(value: unknown): string | null {
+  if (typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+    return value;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const suggestion = value as Record<string, unknown>;
+  if (
+    typeof suggestion.startTime === "string" &&
+    /^([01]\d|2[0-3]):[0-5]\d$/.test(suggestion.startTime)
+  ) {
+    return suggestion.startTime;
+  }
+  if (typeof suggestion.startsAt === "string") {
+    const time = suggestion.startsAt.slice(11, 16);
+    if (/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return time;
+  }
+  return null;
+}
 
 function PreviewNotice() {
   return (
@@ -22,9 +72,8 @@ function PreviewNotice() {
       role="status"
       className="border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-xs leading-5 text-amber-100/80"
     >
-      Preview only: selections and availability use sample reference data. No
-      showtime will be saved, and real conflicts must be checked by the admin
-      service before creation is enabled.
+      Availability is checked by the live admin service. Movie and hall
+      selectors use the currently supported choices.
     </p>
   );
 }
@@ -44,44 +93,92 @@ function SectionLabel({
 }
 
 export function AdminShowtimeForm() {
-  const [movieId, setMovieId] = useState<string>(demoMovies[0].id);
+  const createRequestRef = useRef<{ signature: string; key: string } | null>(
+    null,
+  );
+  const [movieId, setMovieId] = useState<string>("matloub");
   const [theater, setTheater] =
-    useState<(typeof demoTheaters)[number]>("Zamalek");
-  const [hallId, setHallId] = useState<number>(4);
-  const [selectedDates, setSelectedDates] = useState<string[]>([
-    ...formDates,
-  ]);
-  const [startTime, setStartTime] = useState("20:15");
-  const [prices, setPrices] = useState({ front: "150", middle: "190", back: "230" });
-  const [allowReserve, setAllowReserve] = useState(false);
+    useState<(typeof demoTheaters)[number]>("VOX City Centre Almaza");
+  const [hallId, setHallId] = useState<number>(73);
+  const [selectedDates, setSelectedDates] = useState<string[]>(["2026-12-16"]);
+  const [startTime, setStartTime] = useState("15:00");
+  const [prices, setPrices] = useState({ front: "180", middle: "180", back: "180" });
   const [skipConflicts, setSkipConflicts] = useState(true);
-  const [preview, setPreview] = useState<{
-    included: string[];
-    blocked: string[];
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitResult, setSubmitResult] = useState<{
+    createdCount: number;
+    skippedCount: number;
+  } | null>(null);
+  const [availabilityState, setAvailabilityState] = useState<{
+    key: string;
+    data?: AdminShowtimeCheckResult;
+    error?: string;
   } | null>(null);
 
-  const movie = demoMovies.find((item) => item.id === movieId) ?? demoMovies[0];
-  const selectedHall = demoHalls.find((hall) => hall.id === hallId) ?? demoHalls[0];
-  const availability = useMemo(
-    () =>
-      formDates.map((date) => ({
-        date,
-        conflict: hasDemoConflict({
-          hallId,
-          date,
-          startTime,
-          runtimeMinutes: movie.runtimeMinutes,
-        }),
-      })),
-    [hallId, movie.runtimeMinutes, startTime],
-  );
-  const selectedAvailability = availability.filter(({ date }) =>
-    selectedDates.includes(date),
-  );
+  const movie = formMovies.find((item) => item.id === movieId) ?? formMovies[0];
+  const selectedHall = formHalls.find((hall) => hall.id === hallId) ?? formHalls[0];
+  const movieBackendId = movie.backendId;
+  const availabilityKey = JSON.stringify([
+    movieBackendId,
+    hallId,
+    selectedDates,
+    startTime,
+  ]);
+  const currentAvailability =
+    availabilityState?.key === availabilityKey ? availabilityState.data : undefined;
+  const availabilityError =
+    availabilityState?.key === availabilityKey ? availabilityState.error : undefined;
+  const selectedAvailability = currentAvailability?.results ?? [];
   const selectedConflicts = selectedAvailability.filter(
-    ({ conflict }) => conflict,
+    (result) => result.result !== "available",
   ).length;
   const possibleDates = selectedAvailability.length - selectedConflicts;
+  const authoritativeSuggestions = [
+    ...new Set(
+      selectedAvailability.flatMap((result) =>
+        result.suggestions
+          .map(getSuggestionTime)
+          .filter((time): time is string => time !== null),
+      ),
+    ),
+  ];
+  const checkingAvailability =
+    selectedDates.length > 0 && availabilityState?.key !== availabilityKey;
+
+  useEffect(() => {
+    if (!selectedDates.length) return;
+    const controller = new AbortController();
+    fetch("/api/admin/showtime-checks", {
+      method: "POST",
+      cache: "no-store",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        movieId: movieBackendId,
+        hallId,
+        dates: selectedDates,
+        startTime,
+      }),
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok) {
+          throw new Error(payload.message ?? "Couldn't check showtime availability.");
+        }
+        setAvailabilityState({ key: availabilityKey, data: payload as AdminShowtimeCheckResult });
+      })
+      .catch((caught: unknown) => {
+        if (caught instanceof DOMException && caught.name === "AbortError") return;
+        setAvailabilityState({
+          key: availabilityKey,
+          error: caught instanceof Error
+            ? caught.message
+            : "Couldn't check showtime availability.",
+        });
+      });
+    return () => controller.abort();
+  }, [availabilityKey, hallId, movieBackendId, selectedDates, startTime]);
 
   function toggleDate(date: string) {
     setSelectedDates((current) =>
@@ -89,22 +186,70 @@ export function AdminShowtimeForm() {
         ? current.filter((item) => item !== date)
         : [...current, date].sort(),
     );
-    setPreview(null);
+    setSubmitResult(null);
   }
 
   function selectTime(time: string) {
     setStartTime(time);
-    setPreview(null);
+    setSubmitResult(null);
   }
 
-  function createPreview() {
-    const included = selectedAvailability
-      .filter(({ conflict }) => !conflict || !skipConflicts)
-      .map(({ date }) => date);
-    const blocked = selectedAvailability
-      .filter(({ conflict }) => conflict)
-      .map(({ date }) => date);
-    setPreview({ included, blocked });
+  async function createShowtimes() {
+    if (!currentAvailability || availabilityError || checkingAvailability) {
+      setSubmitError("Wait for the live availability check to complete before creating showtimes.");
+      return;
+    }
+    if (!skipConflicts && selectedConflicts > 0) {
+      setSubmitError("Some selected dates are unavailable. Enable skip unavailable dates or change your schedule.");
+      return;
+    }
+    setSubmitting(true);
+    setSubmitError(null);
+    setSubmitResult(null);
+    const money = (value: string) => ({
+      amount: Math.round((Number(value) || 0) * 100),
+      currency: "EGP",
+    });
+    const requestBody = {
+      movieId: movieBackendId,
+      hallId,
+      dates: selectedDates,
+      startTime,
+      prices: {
+        front: money(prices.front),
+        middle: money(prices.middle),
+        back: money(prices.back),
+      },
+      skipUnavailable: skipConflicts,
+    };
+    const signature = JSON.stringify(requestBody);
+    const requestKey =
+      createRequestRef.current?.signature === signature
+        ? createRequestRef.current.key
+        : crypto.randomUUID();
+    createRequestRef.current = { signature, key: requestKey };
+    try {
+      const response = await fetch("/api/admin/showtimes", {
+        method: "POST",
+        cache: "no-store",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": requestKey,
+        },
+        body: JSON.stringify(requestBody),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message ?? "The showtime could not be created.");
+      setSubmitResult({
+        createdCount: payload.createdCount,
+        skippedCount: payload.skippedCount,
+      });
+      createRequestRef.current = null;
+    } catch (caught) {
+      setSubmitError(caught instanceof Error ? caught.message : "The showtime could not be created.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -131,7 +276,7 @@ export function AdminShowtimeForm() {
           <div>
             <SectionLabel step={1}>Movie</SectionLabel>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {demoMovies.map((item, index) => {
+              {formMovies.map((item, index) => {
                 const isSelected = movieId === item.id;
                 return (
                   <button
@@ -140,7 +285,7 @@ export function AdminShowtimeForm() {
                     aria-pressed={isSelected}
                     onClick={() => {
                       setMovieId(item.id);
-                      setPreview(null);
+                      setSubmitResult(null);
                     }}
                     className={`flex min-h-[58px] items-center gap-2 border p-2 text-left transition ${
                       isSelected
@@ -186,7 +331,7 @@ export function AdminShowtimeForm() {
                     aria-pressed={theater === item}
                     onClick={() => {
                       setTheater(item);
-                      setPreview(null);
+                      setSubmitResult(null);
                     }}
                     className={`min-h-9 border px-3 text-[11px] ${
                       theater === item
@@ -202,14 +347,14 @@ export function AdminShowtimeForm() {
             <div>
               <SectionLabel step={3}>Hall</SectionLabel>
               <div className="grid grid-cols-3 gap-1.5">
-                {demoHalls.map((hall) => (
+                {formHalls.map((hall) => (
                   <button
                     type="button"
                     key={hall.id}
                     aria-pressed={hallId === hall.id}
                     onClick={() => {
                       setHallId(hall.id);
-                      setPreview(null);
+                      setSubmitResult(null);
                     }}
                     className={`min-h-9 border text-xs ${
                       hallId === hall.id
@@ -228,10 +373,10 @@ export function AdminShowtimeForm() {
             <div className="mb-2 flex items-center justify-between gap-2">
               <SectionLabel step={4}>Dates</SectionLabel>
               <span className="mb-2 text-[10px] text-orange-300">
-                Preview this week
+                Select schedule dates
               </span>
             </div>
-            <div className="grid grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
               {formDates.map((date) => {
                 const isSelected = selectedDates.includes(date);
                 const day = formatDemoDate(date, {
@@ -275,23 +420,6 @@ export function AdminShowtimeForm() {
                 {formatDuration(movie.runtimeMinutes)} + 20 min cleaning
               </span>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {suggestedTimes.map((time) => (
-                <button
-                  type="button"
-                  key={time}
-                  aria-pressed={startTime === time}
-                  onClick={() => selectTime(time)}
-                  className={`min-h-8 border px-2 text-[10px] font-mono ${
-                    startTime === time
-                      ? "border-orange-500/60 bg-orange-500/[0.08] text-orange-100"
-                      : "border-white/[0.1] text-stone-300 hover:border-white/25"
-                  }`}
-                >
-                  {time}
-                </button>
-              ))}
-            </div>
           </div>
 
           <div>
@@ -317,7 +445,7 @@ export function AdminShowtimeForm() {
                         ...current,
                         [zone]: event.target.value,
                       }));
-                      setPreview(null);
+                      setSubmitResult(null);
                     }}
                     className="w-14 bg-transparent text-right font-mono text-xs text-stone-100 outline-none"
                   />
@@ -326,15 +454,6 @@ export function AdminShowtimeForm() {
             </div>
           </div>
 
-          <label className="flex cursor-pointer items-start gap-2.5 text-xs text-stone-300">
-            <input
-              type="checkbox"
-              checked={allowReserve}
-              onChange={(event) => setAllowReserve(event.target.checked)}
-              className="mt-0.5 accent-[#f2601e]"
-            />
-            Allow reserve now, pay at the cinema
-          </label>
         </section>
 
         <aside className="space-y-4 border border-orange-500/20 bg-[#151311] p-4 sm:p-5 xl:sticky xl:top-24">
@@ -349,136 +468,111 @@ export function AdminShowtimeForm() {
             </p>
           </div>
 
-          <div className="space-y-1.5" aria-live="polite">
-            {selectedAvailability.length ? (
-              selectedAvailability.map(({ date, conflict }) => (
-                <div
-                  key={date}
-                  className={`flex gap-2.5 border-l-2 px-2.5 py-2 ${
-                    conflict
-                      ? "border-rose-400 bg-rose-400/[0.06]"
-                      : "border-emerald-400 bg-emerald-400/[0.06]"
-                  }`}
-                >
-                  {conflict ? (
-                    <AlertCircle
-                      aria-hidden="true"
-                      className="mt-0.5 size-3.5 shrink-0 text-rose-300"
-                    />
-                  ) : (
-                    <Check
-                      aria-hidden="true"
-                      className="mt-0.5 size-3.5 shrink-0 text-emerald-300"
-                    />
-                  )}
-                  <div>
-                    <p className="text-[11px] font-semibold text-stone-100">
-                      {formatDemoDate(date, {
-                        weekday: "short",
-                        day: "2-digit",
-                        month: "short",
-                      })}{" "}
-                      · {conflict ? "Sample conflict" : "Sample available"}
-                    </p>
-                    <p className="mt-0.5 text-[10px] leading-4 text-stone-400">
-                      {conflict
-                        ? `Overlaps The Passage at 20:30–23:00, including its 20-minute cleaning gap.`
-                        : "No sample showtime is scheduled in this hall within 20 minutes."}
-                    </p>
+          {checkingAvailability && (
+            <p role="status" className="flex items-center gap-2 border border-white/[0.08] px-3 py-4 text-xs text-stone-400">
+              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+              Checking selected dates with the showtime service...
+            </p>
+          )}
+          {availabilityError && (
+            <p role="alert" className="border border-red-500/25 bg-red-500/[0.06] px-3 py-4 text-xs text-red-200">
+              {availabilityError}
+            </p>
+          )}
+          {!selectedDates.length && (
+            <p className="border border-white/[0.08] px-3 py-5 text-center text-xs text-stone-400">
+              Select at least one date to check availability.
+            </p>
+          )}
+          {!checkingAvailability && !availabilityError && selectedAvailability.length > 0 && (
+            <div className="space-y-1.5" aria-live="polite">
+              {selectedAvailability.map((result) => {
+                const available = result.result === "available";
+                return (
+                  <div
+                    key={result.cinemaDate}
+                    className={`flex gap-2.5 border-l-2 px-2.5 py-2 ${
+                      available
+                        ? "border-emerald-400 bg-emerald-400/[0.06]"
+                        : "border-rose-400 bg-rose-400/[0.06]"
+                    }`}
+                  >
+                    {available ? (
+                      <Check aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-emerald-300" />
+                    ) : (
+                      <AlertCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-rose-300" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold capitalize text-stone-100">
+                        {formatDemoDate(result.cinemaDate, {
+                          weekday: "short",
+                          day: "2-digit",
+                          month: "short",
+                        })}{" "}
+                        · {result.result.replaceAll("_", " ")}
+                      </p>
+                      <p className="mt-0.5 text-[10px] leading-4 text-stone-400">
+                        {result.startsAt && result.endsAt
+                          ? `${result.startsAt.slice(11, 16)}–${result.endsAt.slice(11, 16)}`
+                          : "Schedule window is enforced by the showtime service"}
+                        {result.conflicts.length > 0
+                          ? ` · ${result.conflicts.length} conflict${result.conflicts.length === 1 ? "" : "s"}`
+                          : ""}
+                      </p>
+                      {result.suggestions.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {result.suggestions.map((suggestion, index) => {
+                            const time = getSuggestionTime(suggestion);
+                            return time ? (
+                              <button
+                                type="button"
+                                key={`${time}-${index}`}
+                                onClick={() => selectTime(time)}
+                                className="min-h-7 border border-sky-400/30 px-2 font-mono text-[10px] text-sky-200 hover:bg-sky-400/10"
+                              >
+                                Try {time}
+                              </button>
+                            ) : (
+                              <span key={index} className="text-[10px] text-sky-200">
+                                Alternative available
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))
-            ) : (
-              <p className="border border-white/[0.08] px-3 py-5 text-center text-xs text-stone-400">
-                Select at least one date to preview availability.
-              </p>
-            )}
-          </div>
-
-          <div>
-            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-300">
-              {selectedHall.name} on {formatDemoDate(formDates[0], {
-                weekday: "short",
-                day: "2-digit",
-                month: "short",
+                );
               })}
-            </h3>
-            <div className="relative h-12 border border-white/[0.08] bg-[#100e0d]">
-              <div className="absolute inset-x-0 top-1/2 border-t border-white/[0.08]" />
-              {selectedAvailability[0]?.conflict && (
-                <span
-                  aria-label="Sample conflicting showtime from 20:30 to 23:00"
-                  className="absolute inset-y-2 left-[61%] flex w-[22%] items-center justify-center overflow-hidden border border-rose-400/40 bg-rose-400/20 px-1 text-[8px] text-rose-100"
-                >
-                  The Passage
-                </span>
-              )}
-              <span className="absolute bottom-1 left-2 text-[8px] text-stone-500">
-                12:00
-              </span>
-              <span className="absolute bottom-1 left-[38%] text-[8px] text-stone-500">
-                16:00
-              </span>
-              <span className="absolute bottom-1 left-[66%] text-[8px] text-stone-500">
-                20:00
-              </span>
-              <span className="absolute bottom-1 right-2 text-[8px] text-stone-500">
-                02:00
-              </span>
             </div>
-          </div>
+          )}
 
-          <div>
-            <h3 className="mb-2 inline-flex items-center gap-2 text-[11px] font-semibold text-stone-200">
-              Free sample starts in {selectedHall.name}
-            </h3>
-            <div className="flex flex-wrap gap-1.5">
-              {suggestedTimes
-                .filter(
-                  (time) =>
-                    !hasDemoConflict({
-                      hallId,
-                      date: selectedAvailability[0]?.date ?? formDates[0],
-                      startTime: time,
-                      runtimeMinutes: movie.runtimeMinutes,
-                    }),
-                )
-                .map((time) => (
+          {authoritativeSuggestions.length > 0 && (
+            <div>
+              <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-300">
+                Suggested start times
+              </h3>
+              <div className="flex flex-wrap gap-1.5">
+                {authoritativeSuggestions.map((time) => (
                   <button
                     type="button"
                     key={time}
                     onClick={() => selectTime(time)}
                     aria-pressed={startTime === time}
-                    className={`inline-flex min-h-8 items-center gap-1 border px-2 text-[10px] font-mono ${
-                      startTime === time
-                        ? "border-emerald-500/40 bg-emerald-500/[0.1] text-emerald-200"
-                        : "border-emerald-500/20 bg-emerald-500/[0.04] text-emerald-200 hover:bg-emerald-500/[0.1]"
-                    }`}
+                    className="inline-flex min-h-8 items-center gap-1 border border-emerald-500/20 bg-emerald-500/[0.04] px-2 text-[10px] font-mono text-emerald-200 hover:bg-emerald-500/[0.1]"
                   >
                     <Check aria-hidden="true" className="size-3" />
                     {time}
                   </button>
                 ))}
-              {!suggestedTimes.some(
-                (time) =>
-                  !hasDemoConflict({
-                    hallId,
-                    date: selectedAvailability[0]?.date ?? formDates[0],
-                    startTime: time,
-                    runtimeMinutes: movie.runtimeMinutes,
-                  }),
-              ) && (
-                <p className="text-[10px] text-stone-500">
-                  No free sample start times for this movie and hall.
-                </p>
-              )}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="border-t border-white/[0.08] pt-3">
             <p className="text-[11px] text-stone-300">
               {possibleDates} of {selectedAvailability.length} selected dates
-              fit sample availability
+              are available
               {selectedConflicts > 0 && (
                 <span className="text-stone-500">
                   {" "}
@@ -493,40 +587,45 @@ export function AdminShowtimeForm() {
                 checked={skipConflicts}
                 onChange={(event) => {
                   setSkipConflicts(event.target.checked);
-                  setPreview(null);
+                  setSubmitResult(null);
                 }}
                 className="mt-0.5 accent-[#f2601e]"
               />
-              Exclude dates with sample conflicts from this preview
+              Skip unavailable dates (`skipUnavailable`)
             </label>
           </div>
 
           <button
             type="button"
-            disabled={selectedDates.length === 0}
-            onClick={createPreview}
+            disabled={
+              selectedDates.length === 0 ||
+              submitting ||
+              checkingAvailability ||
+              Boolean(availabilityError) ||
+              !currentAvailability ||
+              (skipConflicts ? possibleDates === 0 : selectedConflicts > 0)
+            }
+            onClick={() => void createShowtimes()}
             className="inline-flex min-h-11 w-full items-center justify-center gap-2 border border-[#f2601e] bg-[#f2601e] px-4 text-sm font-bold text-[#0d0b0a] hover:bg-[#ff7a3d] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <CalendarDays aria-hidden="true" className="size-4" />
-            Preview {skipConflicts ? possibleDates : selectedAvailability.length}{" "}
-            showtime{(skipConflicts ? possibleDates : selectedAvailability.length) === 1 ? "" : "s"}
+            {submitting
+              ? "Creating..."
+              : `Create ${skipConflicts ? possibleDates : selectedAvailability.length} showtime${(skipConflicts ? possibleDates : selectedAvailability.length) === 1 ? "" : "s"}`}
           </button>
 
-          {preview && (
-            <div
-              role="status"
-              className="border border-sky-400/20 bg-sky-400/[0.05] p-3 text-[11px] leading-5 text-sky-100/90"
-            >
-              Preview contains {preview.included.length} proposed showtime
-              {preview.included.length === 1 ? "" : "s"}
-              {preview.blocked.length
-                ? `, with ${preview.blocked.length} sample conflict${preview.blocked.length === 1 ? "" : "s"} flagged`
-                : ""}
-              . Nothing was saved. Prices, pay-at-cinema{" "}
-              {allowReserve ? "enabled" : "disabled"}, and scheduling must be
-              confirmed by the showtime service.
-            </div>
+          {submitError && (
+            <p role="alert" className="border border-red-500/25 bg-red-500/[0.06] p-3 text-[11px] text-red-200">
+              {submitError}
+            </p>
           )}
+          {submitResult && (
+            <p role="status" className="border border-emerald-500/25 bg-emerald-500/[0.06] p-3 text-[11px] text-emerald-200">
+              Created {submitResult.createdCount} showtime
+              {submitResult.createdCount === 1 ? "" : "s"}; skipped {submitResult.skippedCount}.
+            </p>
+          )}
+
         </aside>
       </div>
     </div>

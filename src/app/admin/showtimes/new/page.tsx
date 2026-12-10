@@ -3,7 +3,7 @@ import { AdminShowtimeForm } from "@/components/admin/showtimes/admin-showtime-f
 
 export const metadata: Metadata = {
   title: "New Showtime | Maqady Admin",
-  description: "Preview a proposed Maqady Cinema showtime.",
+  description: "Create a Maqady Cinema showtime.",
 };
 
 export default function NewShowtimePage() {

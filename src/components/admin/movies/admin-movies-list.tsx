@@ -18,7 +18,6 @@ import {
 } from "@/lib/admin/movies/queries";
 import type { AdminMovieStatusFilter } from "@/lib/admin/movies/types";
 import {
-  AdminMoviePrototypeNotice,
 } from "./admin-movie-shared";
 import { AdminMoviesListFilters } from "./admin-movies-list-filters";
 import { AdminMoviesListHeader } from "./admin-movies-list-header";
@@ -295,7 +294,6 @@ export function AdminMoviesList() {
 
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-5">
-      <AdminMoviePrototypeNotice />
       <AdminMoviesListHeader total={total} />
       <AdminMoviesListFilters
         query={query}

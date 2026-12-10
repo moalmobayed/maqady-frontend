@@ -1,7 +1,6 @@
 "use client";
 
 import { RefreshCw } from "@/components/ui/icons";
-import { AdminMoviePrototypeNotice } from "./admin-movie-shared";
 import { AdminMoviesListSkeleton } from "./admin-movies-list-skeleton";
 
 export function AdminMoviesListLoadState({
@@ -17,7 +16,6 @@ export function AdminMoviesListLoadState({
 
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-5">
-      <AdminMoviePrototypeNotice />
       <div>
         <p className="text-xs font-medium uppercase tracking-[0.2em] text-orange-300">
           Catalog

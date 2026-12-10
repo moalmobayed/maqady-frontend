@@ -37,13 +37,6 @@ export function AdminMovieDetailsTab({
 
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(260px,0.8fr)]">
-      {movie.dataAvailability === "catalog-only" && (
-        <p className="border border-sky-400/20 bg-sky-500/[0.05] px-3 py-2 text-xs leading-5 text-sky-100/80 xl:col-span-2">
-          Full movie details are loaded from the admin detail endpoint. Edits to
-          existing movies remain local previews until an update endpoint is
-          available.
-        </p>
-      )}
       <section className="min-w-0">
         <AdminMovieField label="Title">
           <input

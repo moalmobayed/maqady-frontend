@@ -392,14 +392,6 @@ export function AdminPeopleDirectory({
 
   return (
     <section className="mx-auto w-full max-w-[1600px] space-y-5">
-      <p
-        role="status"
-        className="border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2 text-xs leading-5 text-amber-100/80"
-      >
-        Person creation, editing, and deletion use the staff-authenticated
-        people service.
-      </p>
-
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-medium uppercase tracking-[0.2em] text-orange-300">

@@ -1,5 +1,4 @@
 import { Skeleton } from "@/components/ui";
-import { AdminMoviePrototypeNotice } from "./admin-movie-shared";
 
 const rowIndexes = Array.from({ length: 6 }, (_, index) => index);
 const statusFilterWidths = ["w-14", "w-20", "w-20", "w-12", "w-16"];
@@ -13,7 +12,6 @@ export function AdminMoviesListSkeleton() {
       <p role="status" className="sr-only">
         Loading movies catalog
       </p>
-      <AdminMoviePrototypeNotice />
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-2">

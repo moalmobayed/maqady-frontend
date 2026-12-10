@@ -31,7 +31,6 @@ import type {
 } from "@/lib/admin/movies/types";
 import {
   AdminMovieArtwork,
-  AdminMoviePrototypeNotice,
   AdminMovieStatusBadge,
 } from "./admin-movie-shared";
 import { AdminUnsavedBar } from "../admin-unsaved-bar";
@@ -783,7 +782,6 @@ export function AdminMovieEditor({
         hasUnsavedChanges ? "pb-24" : ""
       }`}
     >
-      <AdminMoviePrototypeNotice />
 
       <Link
         href="/admin/movies"

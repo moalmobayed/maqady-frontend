@@ -100,14 +100,3 @@ export function AdminMovieStatusBadge({
   );
 }
 
-export function AdminMoviePrototypeNotice() {
-  return (
-    <p
-      role="status"
-      className="border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2 text-xs leading-5 text-amber-100/80"
-    >
-      Movie details, status, the home carousel slot, the hero trailer, the
-      backdrop, posters, photos and YouTube videos are saved to the service.
-    </p>
-  );
-}

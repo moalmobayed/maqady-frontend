@@ -98,18 +98,6 @@ function getSuggestionTime(value: unknown): string | null {
   return null;
 }
 
-function PreviewNotice() {
-  return (
-    <p
-      role="status"
-      className="border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-xs leading-5 text-amber-100/80"
-    >
-      Only Now showing movies and active halls can be scheduled. Availability
-      is checked live by the showtime service.
-    </p>
-  );
-}
-
 function SectionLabel({
   step,
   children,
@@ -327,7 +315,6 @@ export function AdminShowtimeForm() {
 
   return (
     <div className="mx-auto w-full max-w-[1320px] space-y-4">
-      <PreviewNotice />
       <Link
         href="/admin/showtimes"
         className="inline-flex items-center gap-2 text-xs text-stone-300 hover:text-white"

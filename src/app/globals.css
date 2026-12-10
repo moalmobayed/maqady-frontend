@@ -180,18 +180,22 @@ a.movie-status-link[aria-current="page"] {
   }
 }
 
-/* Scrollbars: a quiet warm-grey thumb on the page colour, turning brand orange on hover. */
-html {
-  scrollbar-color: #4a3f37 transparent;
-}
-
-* {
-  scrollbar-width: thin;
+/*
+ * Scrollbars: a thin, square, brand-orange thumb on a transparent track.
+ * Chrome and Safari use the ::-webkit-scrollbar rules (setting scrollbar-width or
+ * scrollbar-color would make Chrome ignore them), so the standard properties are
+ * given only to browsers without ::-webkit-scrollbar (Firefox).
+ */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #f97316 transparent;
+  }
 }
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -199,15 +203,12 @@ html {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #4a3f37;
-  border: 3px solid transparent;
-  background-clip: padding-box;
-  border-radius: 999px;
+  background: #f97316;
+  border-radius: 0;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #c2581d;
-  background-clip: padding-box;
+  background: #fb923c;
 }
 
 ::-webkit-scrollbar-corner {

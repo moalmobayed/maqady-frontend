@@ -1,600 +1,332 @@
 "use client";
 
-import {
-  Accessibility,
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  X,
-} from "@/components/ui/icons";
-import Link from "next/link";
-import {
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type MutableRefObject,
-} from "react";
-import {
-  demoSeatLimit,
-  demoSeatRows,
-  demoSeatZones,
-  initialDemoSeatIds,
-  type DemoSeat,
-  type DemoSeatRow,
-  type DemoSeatStatus,
-  type DemoSeatZone,
-} from "@/lib/booking/demo-seat-map";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { ArrowRight, CircleAlert, X } from "@/components/ui/icons";
+import { useToast } from "@/components/ui/toast-provider";
+import { useAuthSessionQuery } from "@/lib/auth/queries";
+import { compareSeatLabels, formatMoney, ZONE_NAMES } from "@/lib/booking/format";
+import { useCreateHold, useSeatPage, useSeatSnapshot, type Clocked } from "@/lib/booking/queries";
+import { readHold, readSelection, saveHold, saveSelection } from "@/lib/booking/selection";
+import type { NotBookableReason, SeatPage, SeatSnapshot } from "@/lib/booking/types";
+import { ApiError } from "@/lib/http/client";
+import { BOOKING_PAGE, BookingHeader } from "./booking-header";
+import { BookingState } from "./booking-state";
+import { useServerNow } from "./hold-timer";
+import { buildRows, SeatMap, type MapSeat } from "./seat-map";
 
-const zoneNames: Record<DemoSeatZone, string> = {
-  front: "Front",
-  middle: "Middle",
-  back: "Back",
+const TITLE = "Choose your seats";
+
+const NOT_BOOKABLE: Record<NotBookableReason, string> = {
+  cancelled: "This showtime was cancelled. Pick another time or cinema.",
+  started: "Showtimes that have started can’t be booked. Pick a later time.",
+  sales_paused: "This cinema has paused ticket sales for now. Pick another cinema.",
+  movie_unavailable: "This movie is no longer showing here.",
+  hall_unavailable: "This hall isn’t available for this showtime. Pick another time.",
 };
 
-const seatGroups = [
-  demoSeatRows[0].seats.slice(0, 4).map((seat) => seat.number),
-  demoSeatRows[0].seats.slice(4, 12).map((seat) => seat.number),
-  demoSeatRows[0].seats.slice(12).map((seat) => seat.number),
-];
-
-function getStatusLabel(status: DemoSeatStatus, selected: boolean) {
-  if (selected) return "selected";
-  if (status === "booked") return "booked";
-  if (status === "unavailable") return "temporarily unavailable";
-  return "available";
+function showtimesHref(page: SeatPage): string {
+  return `/movies/${page.movie.id}#showtimes`;
 }
 
-function formatDemoPrice(amount: number) {
-  return `EGP ${amount.toLocaleString("en-US")}`;
+function plural(labels: string[]): string {
+  return labels.length === 1
+    ? `${labels[0]} was just taken by someone else`
+    : `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]} were just taken by someone else`;
 }
 
-function seatClassName(
-  status: DemoSeatStatus,
-  selected: boolean,
-  wheelchair: boolean,
-) {
-  const base =
-    "relative inline-flex size-9 shrink-0 items-center justify-center rounded-md border text-[11px] font-semibold transition-colors focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none sm:size-10";
+/** Step 02: the live seat map for one showtime. */
+export function SeatSelectionPage({ showtimeId }: { showtimeId: number }) {
+  const pageQuery = useSeatPage(showtimeId);
+  const snapshotQuery = useSeatSnapshot(showtimeId, pageQuery.isSuccess);
 
-  if (selected) {
-    return `${base} border-primary bg-primary text-primary-foreground`;
+  if (pageQuery.isError) {
+    if (pageQuery.error instanceof ApiError && pageQuery.error.status === 404) {
+      return (
+        <BookingState
+          kind="empty"
+          title={TITLE}
+          heading="Showtime not found"
+          body="This showtime isn’t on sale. Pick another time or cinema."
+          action={{ label: "Browse movies", href: "/movies" }}
+        />
+      );
+    }
+    return <BookingState kind="error" title={TITLE} error={pageQuery.error} onRetry={() => void pageQuery.refetch()} />;
   }
-  if (status === "booked") {
-    return `${base} cursor-not-allowed border-white/5 bg-[#191513] text-white/30`;
+  if (snapshotQuery.isError && !snapshotQuery.data) {
+    return (
+      <BookingState kind="error" title={TITLE} error={snapshotQuery.error} onRetry={() => void snapshotQuery.refetch()} />
+    );
   }
-  if (status === "unavailable") {
-    return `${base} cursor-not-allowed border-dashed border-amber-200/30 bg-[repeating-linear-gradient(135deg,#211d1a_0px,#211d1a_5px,#302820_5px,#302820_7px)] text-amber-100/45`;
-  }
-  if (wheelchair) {
-    return `${base} border-sky-400/50 bg-sky-950/60 text-sky-200 hover:border-sky-300 hover:bg-sky-900/70`;
-  }
-  return `${base} border-white/10 bg-[#241f1c] text-white/80 hover:border-white/35 hover:bg-[#332b26]`;
+  if (!pageQuery.data || !snapshotQuery.data) return <BookingState kind="loading" title={TITLE} />;
+
+  return (
+    <SeatPicker
+      page={pageQuery.data}
+      snapshot={snapshotQuery.data}
+      snapshotVersion={snapshotQuery.dataUpdatedAt}
+      refreshSeats={() => void snapshotQuery.refetch()}
+      refreshPage={() => void pageQuery.refetch()}
+    />
+  );
 }
 
-function SeatRow({
-  row,
-  rowIndex,
-  ariaRowIndex,
-  selectedIds,
-  focusedSeatId,
-  seatRefs,
-  onSeatFocus,
-  onSeatSelect,
-  onSeatKeyDown,
+function SeatPicker({
+  page,
+  snapshot,
+  snapshotVersion,
+  refreshSeats,
+  refreshPage,
 }: {
-  row: DemoSeatRow;
-  rowIndex: number;
-  ariaRowIndex: number;
-  selectedIds: string[];
-  focusedSeatId: string;
-  seatRefs: MutableRefObject<Map<string, HTMLButtonElement>>;
-  onSeatFocus: (seatId: string) => void;
-  onSeatSelect: (seat: DemoSeat) => void;
-  onSeatKeyDown: (
-    event: KeyboardEvent<HTMLButtonElement>,
-    rowIndex: number,
-    seatNumber: number,
-  ) => void;
+  page: SeatPage;
+  snapshot: Clocked<SeatSnapshot>;
+  snapshotVersion: number;
+  refreshSeats: () => void;
+  refreshPage: () => void;
 }) {
-  return (
-    <div
-      role="row"
-      aria-label={`Row ${row.label}`}
-      aria-rowindex={ariaRowIndex}
-      className="grid grid-cols-[1.25rem_1fr_1.25rem] items-center gap-2 sm:grid-cols-[1.5rem_1fr_1.5rem] sm:gap-3"
-    >
-      <span
-        role="rowheader"
-        className="text-center font-mono text-[10px] font-semibold text-white/45"
-      >
-        {row.label}
-      </span>
-      <div role="presentation" className="flex min-w-max items-center justify-center gap-1.5 sm:gap-2">
-        {seatGroups.map((group, groupIndex) => (
-          <div
-            key={`${row.label}-${groupIndex}`}
-            role="presentation"
-            className="flex items-center gap-1.5 sm:gap-2"
-          >
-            {group.map((number) => {
-              const seat = row.seats[number - 1];
-              const selected = selectedIds.includes(seat.id);
-              const disabled = seat.status !== "available";
-              const statusLabel = getStatusLabel(seat.status, selected);
+  const router = useRouter();
+  const showToast = useToast();
+  const auth = useAuthSessionQuery();
+  const createHold = useCreateHold(page.id);
+  const signedIn = auth.data?.authenticated === true && auth.data.kind === "customer";
 
-              return (
-                <div
-                  key={seat.id}
-                  role="gridcell"
-                  aria-colindex={number}
-                  className="flex"
-                >
-                  <button
-                    ref={(element) => {
-                      if (element) seatRefs.current.set(seat.id, element);
-                      else seatRefs.current.delete(seat.id);
-                    }}
-                    type="button"
-                    disabled={disabled}
-                    tabIndex={
-                      disabled ? -1 : focusedSeatId === seat.id ? 0 : -1
-                    }
-                    aria-label={`${seat.wheelchair ? "Wheelchair space, " : ""}Row ${row.label}, seat ${number}, ${statusLabel}, ${zoneNames[seat.zone]} zone, ${formatDemoPrice(seat.price)}`}
-                    aria-pressed={selected}
-                    onFocus={() => onSeatFocus(seat.id)}
-                    onClick={() => onSeatSelect(seat)}
-                    onKeyDown={(event) =>
-                      onSeatKeyDown(event, rowIndex, number)
-                    }
-                    className={seatClassName(
-                      seat.status,
-                      selected,
-                      seat.wheelchair,
-                    )}
-                  >
-                    {seat.wheelchair ? (
-                      <Accessibility aria-hidden="true" className="size-4" />
-                    ) : seat.status === "booked" ? (
-                      <X aria-hidden="true" className="size-3" />
-                    ) : (
-                      number
-                    )}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-      <span aria-hidden="true" className="text-center font-mono text-[10px] text-white/25">
-        {row.label}
-      </span>
-    </div>
+  // This tab's own live hold on this showtime (made before going on to sign in or checkout):
+  // its seats show as this visitor's selection, not as "being booked" by someone else.
+  const [ownHold] = useState(() => {
+    const hold = readHold();
+    return hold && hold.showtimeId === page.id ? hold : null;
+  });
+  const [selection, setSelection] = useState<string[]>(() => {
+    const stored = readSelection(page.id);
+    return stored.length > 0 ? stored : (ownHold?.seats ?? []);
+  });
+  // Seats the API refused on "Continue" (SEAT_TAKEN), until the next snapshot shows them.
+  const [refused, setRefused] = useState<{ labels: string[]; version: number } | null>(null);
+  const [continueError, setContinueError] = useState<string | null>(null);
+
+  const serverNow = useServerNow(snapshot.clockOffsetMs, 5000);
+  const ownSeats = new Set(ownHold?.seats ?? []);
+  const taken = new Map<string, "booked" | "held">();
+  for (const seat of snapshot.seats) {
+    if (seat.state === "booked") taken.set(seat.label, "booked");
+    else if (!ownSeats.has(seat.label) && (seat.heldUntil === null || Date.parse(seat.heldUntil) > serverNow)) {
+      taken.set(seat.label, "held");
+    }
+  }
+  if (refused && refused.version === snapshotVersion) {
+    for (const label of refused.labels) if (!taken.has(label)) taken.set(label, "held");
+  }
+
+  const allRows = buildRows(page, (label) => taken.get(label) ?? "available", new Set(selection));
+  const seatsByLabel = new Map(
+    allRows.flatMap((row) => row.cells.flatMap((cell) => (cell.kind === "seat" ? [[cell.seat.label, cell.seat] as const] : []))),
   );
-}
+  const lost = selection.filter((label) => taken.has(label));
+  const chosen = selection
+    .filter((label) => !taken.has(label) && seatsByLabel.has(label))
+    .sort(compareSeatLabels);
+  const chosenSeats = chosen.map((label) => seatsByLabel.get(label)!);
+  const total = chosenSeats.reduce((sum, seat) => sum + seat.price.amount, 0);
+  const currency = page.fromPrice.currency;
+  const max = page.maxSeatsPerHold;
 
-function BookingProgress() {
-  const steps = [
-    { number: "01", label: "Showtime", done: true },
-    { number: "02", label: "Seats", current: true },
-    { number: "03", label: "Checkout" },
-    { number: "04", label: "Ticket" },
-  ];
-
-  return (
-    <ol
-      aria-label="Demo booking progress"
-      className="grid w-full grid-cols-4 gap-2 sm:max-w-[430px]"
-    >
-      {steps.map((step) => (
-        <li
-          key={step.number}
-          aria-current={step.current ? "step" : undefined}
-          className={`border-t-2 pt-2 ${
-            step.current
-              ? "border-primary text-white"
-              : step.done
-                ? "border-white/50 text-white/75"
-                : "border-white/10 text-white/30"
-          }`}
-        >
-          <span className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.12em] sm:text-[10px]">
-            {step.done && <Check aria-hidden="true" className="size-3" />}
-            {step.number} {step.label}
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-export function SeatSelectionPage() {
-  const [selectedIds, setSelectedIds] = useState(initialDemoSeatIds);
-  const [focusedSeatId, setFocusedSeatId] = useState(initialDemoSeatIds[0]);
-  const [notice, setNotice] = useState("");
-  const [continueMessage, setContinueMessage] = useState("");
-  const seatRefs = useRef(new Map<string, HTMLButtonElement>());
-  const allSeats = demoSeatRows.flatMap((row) => row.seats);
-  const selectedSeats = selectedIds
-    .map((id) => allSeats.find((seat) => seat.id === id))
-    .filter((seat): seat is DemoSeat => seat !== undefined);
-  const total = selectedSeats.reduce((sum, seat) => sum + seat.price, 0);
-
-  function selectSeat(seat: DemoSeat) {
-    setContinueMessage("");
-    setNotice("");
-    setFocusedSeatId(seat.id);
-    if (selectedIds.includes(seat.id)) {
-      setSelectedIds((current) => current.filter((id) => id !== seat.id));
-      return;
-    }
-    if (selectedIds.length >= demoSeatLimit) {
-      setNotice("Demo selections are limited to 8 seats.");
-      return;
-    }
-    setSelectedIds((current) => [...current, seat.id]);
+  function update(next: string[]) {
+    setSelection(next);
+    saveSelection(page.id, next);
+    setContinueError(null);
   }
 
-  function focusSeat(seat: DemoSeat | undefined) {
-    if (!seat || seat.status !== "available") return false;
-    setFocusedSeatId(seat.id);
-    seatRefs.current.get(seat.id)?.focus();
-    return true;
-  }
-
-  function handleSeatKeyDown(
-    event: KeyboardEvent<HTMLButtonElement>,
-    rowIndex: number,
-    seatNumber: number,
-  ) {
-    const directions: Record<string, [number, number]> = {
-      ArrowLeft: [0, -1],
-      ArrowRight: [0, 1],
-      ArrowUp: [-1, 0],
-      ArrowDown: [1, 0],
-    };
-    const direction = directions[event.key];
-
-    if (event.key === "Home" || event.key === "End") {
-      event.preventDefault();
-      const row = demoSeatRows[rowIndex];
-      const candidates =
-        event.key === "Home" ? row.seats : [...row.seats].reverse();
-      focusSeat(candidates.find((seat) => seat.status === "available"));
+  function toggle(seat: MapSeat) {
+    if (chosen.includes(seat.label)) {
+      update(chosen.filter((label) => label !== seat.label));
       return;
     }
-
-    if (!direction) return;
-    event.preventDefault();
-
-    let targetRowIndex = rowIndex;
-    let targetNumber = seatNumber;
-    for (let attempt = 0; attempt < 16; attempt += 1) {
-      targetRowIndex += direction[0];
-      targetNumber += direction[1];
-      if (
-        targetRowIndex < 0 ||
-        targetRowIndex >= demoSeatRows.length ||
-        targetNumber < 1 ||
-        targetNumber > 16
-      ) {
-        return;
-      }
-      const target = demoSeatRows[targetRowIndex].seats[targetNumber - 1];
-      if (focusSeat(target)) return;
+    if (chosen.length >= max) {
+      showToast({ title: "Seat limit reached", message: `You can book up to ${max} seats at a time.`, variant: "info" });
+      return;
     }
+    update([...chosen, seat.label]);
+  }
+
+  function onContinue() {
+    if (chosen.length === 0 || createHold.isPending) return;
+    setContinueError(null);
+    createHold.mutate(chosen, {
+      onSuccess: (booking) => {
+        saveSelection(page.id, chosen);
+        saveHold({ reference: booking.reference, showtimeId: page.id, seats: chosen });
+        router.push(
+          booking.owner === "customer"
+            ? `/bookings/${booking.reference}/checkout`
+            : `/bookings/${booking.reference}/sign-in`,
+        );
+      },
+      onError: (error) => {
+        const code = error instanceof ApiError ? error.code : null;
+        if (code === "SEAT_TAKEN") {
+          const labels = error instanceof ApiError && Array.isArray(error.details?.seats) ? (error.details.seats as string[]) : [];
+          setRefused({ labels, version: snapshotVersion });
+          refreshSeats();
+          return;
+        }
+        if (code === "SHOWTIME_NOT_BOOKABLE") {
+          refreshPage();
+          setContinueError("This showtime can’t be booked any more. Pick another time or cinema.");
+          return;
+        }
+        if (code === "PAYMENT_IN_PROGRESS") {
+          setContinueError("Your last payment is still being confirmed. Wait a few seconds for its result, then try again.");
+          return;
+        }
+        if (code === "ACCOUNT_BLOCKED") {
+          setContinueError("This account is blocked. If you think this is a mistake, contact support@maqady.eg.");
+          return;
+        }
+        if (error instanceof ApiError && error.status === 429) {
+          setContinueError("Too many tries in a short time. Wait a minute, then try again.");
+          return;
+        }
+        setContinueError(error instanceof Error ? error.message : "We couldn’t hold your seats. Please try again.");
+      },
+    });
+  }
+
+  if (snapshot.soldOut && chosen.length === 0 && ownSeats.size === 0) {
+    return (
+      <BookingState
+        kind="empty"
+        title={TITLE}
+        heading="This showtime is sold out"
+        body="Every seat is taken. Pick another time or cinema."
+        action={{ label: "Other showtimes", href: showtimesHref(page) }}
+      />
+    );
   }
 
   return (
-    <main className="mx-auto w-full max-w-[1800px] flex-1 px-4 pb-14 pt-24 text-white sm:px-8 sm:pt-28 lg:px-12">
-      <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="flex items-start gap-4">
-            <Link
-              href="/movies"
-              aria-label="Back to movies"
-              className="mt-1 inline-flex size-10 shrink-0 items-center justify-center border border-white/15 bg-white/[0.03] text-white/75 transition hover:border-white/40 hover:text-white"
-            >
-              <ArrowLeft aria-hidden="true" className="size-4" />
-            </Link>
-            <div className="min-w-0">
-              <span className="inline-flex items-center gap-2 border border-amber-300/40 bg-amber-300/10 px-2 py-1 text-[9px] font-bold uppercase tracking-[0.16em] text-amber-100">
-                Demo preview
-              </span>
-              <h1 className="mt-3 font-cinema-display text-4xl font-bold uppercase leading-[0.95] tracking-tight sm:text-5xl lg:text-6xl">
-                Choose your seats
-              </h1>
-              <p className="mt-3 flex flex-wrap gap-2 text-[10px] font-semibold uppercase tracking-wide text-white/65 sm:text-xs">
-                <span className="bg-white/10 px-2 py-1">
-                  The Last Lighthouse
-                </span>
-                <span className="bg-white/10 px-2 py-1">
-                  Foyer Zamalek · Hall 3
-                </span>
-                <span className="bg-white/10 px-2 py-1">
-                  Thu 15 Oct · 19:30
-                </span>
-                <span className="bg-white/10 px-2 py-1">2D · 12+</span>
-              </p>
-            </div>
+    <main className="flex flex-1 flex-col text-[#F4EEE8]">
+      <BookingHeader title={TITLE} step={1} showtime={page} back={{ label: "Back to showtimes", href: showtimesHref(page) }} />
+
+      {!page.bookable && page.notBookableReason ? (
+        <div className={`${BOOKING_PAGE} mt-5`}>
+          <div role="status" className="flex flex-wrap items-center gap-3 border border-[#F2B33D]/45 bg-[#F2B33D]/[0.06] px-4 py-4">
+            <CircleAlert aria-hidden="true" className="size-5 shrink-0 text-[#F2B33D]" />
+            <span className="flex-[1_1_240px] text-[15px] leading-normal text-[#E9D7B0]">{NOT_BOOKABLE[page.notBookableReason]}</span>
           </div>
-          <BookingProgress />
         </div>
+      ) : null}
 
-        <p
-          role="note"
-          className="border border-amber-200/20 bg-amber-200/[0.06] px-4 py-3 text-xs leading-5 text-amber-50/80"
-        >
-          Demo data only. These seats, prices, and showtime details are
-          illustrative; availability is not live and selecting seats does not
-          reserve or book them.
-        </p>
+      {lost.length > 0 ? (
+        <div className={`${BOOKING_PAGE} mt-5`}>
+          <div
+            role="alert"
+            className="booking-motion flex animate-[booking-shake_.4s_ease_both] flex-wrap items-center gap-x-4 gap-y-3 border border-[#FF6B5E]/55 bg-[#FF6B5E]/[0.08] px-[18px] py-4"
+          >
+            <CircleAlert aria-hidden="true" className="size-[22px] shrink-0 text-[#FF6B5E]" />
+            <span className="flex flex-[1_1_260px] flex-col gap-1">
+              <span className="font-cinema-display text-[22px] font-extrabold uppercase leading-[1.05]">{plural(lost)}</span>
+              <span className="text-sm leading-normal text-[#FFC9C2]">
+                We removed {lost.length === 1 ? "it" : "them"} from your selection.
+                {chosen.length > 0 ? " Your other seats are still yours." : ""} Pick another seat to continue.
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => update(chosen)}
+              className="h-11 border border-[#F4EEE8]/30 bg-transparent px-4 text-sm font-semibold text-[#F4EEE8]"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      ) : null}
 
+      <div className="mt-[clamp(16px,2vw,28px)] w-full md:mx-auto md:max-w-[1440px] md:px-8 lg:px-14">
+        <SeatMap page={page} rows={allRows} liveLabel="Live · seat map updates as others book" onToggle={toggle} />
+      </div>
+
+      <div className={`${BOOKING_PAGE} sticky bottom-0 z-20 mb-[clamp(24px,3.9vw,56px)] mt-4`}>
         <section
-          aria-label="Demo seat map"
-          className="border border-white/[0.08] bg-[#110e0c] px-3 py-8 sm:px-6 sm:py-10 lg:px-8"
+          aria-label="Your seats and total"
+          className="flex flex-wrap items-center gap-x-4 gap-y-3 border border-[#F4EEE8]/12 bg-[#171412] p-4 shadow-[0_-16px_32px_rgba(13,11,10,0.85)] sm:gap-x-7 sm:gap-y-4 sm:pl-7"
         >
-          <div className="mx-auto flex w-full max-w-4xl flex-col items-center">
-            <div
-              aria-hidden="true"
-              className="h-8 w-[72%] rounded-[50%] border-b-[3px] border-white/80 shadow-[0_12px_24px_-15px_rgba(255,255,255,0.75)] sm:h-10"
-            />
-            <h2 className="mt-3 text-[9px] font-bold uppercase tracking-[0.45em] text-white/45">
-              Screen
+          <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-2.5">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#A79E95]">
+              Your seats · <span aria-live="polite">{chosen.length} of {max}</span>
             </h2>
-
-            <ul
-              aria-label="Seat status legend"
-              className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-3 text-[10px] text-white/70 sm:gap-x-6 sm:text-xs"
-            >
-              <li className="flex items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className="size-4 rounded border border-white/15 bg-[#241f1c]"
-                />
-                Available
-              </li>
-              <li className="flex items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className="size-4 rounded bg-primary"
-                />
-                Selected
-              </li>
-              <li className="flex items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className="flex size-4 items-center justify-center rounded bg-[#191513] text-white/45"
-                >
-                  <X aria-hidden="true" className="size-3" />
-                </span>
-                Booked
-              </li>
-              <li className="flex items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className="size-4 rounded border border-dashed border-amber-100/40 bg-[#302820]"
-                />
-                Temporarily unavailable
-              </li>
-              <li className="flex items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className="flex size-4 items-center justify-center rounded border border-sky-300/50 bg-sky-950/60 text-sky-200"
-                >
-                  <Accessibility aria-hidden="true" className="size-3" />
-                </span>
-                Wheelchair space
-              </li>
-            </ul>
-
-            <div
-              aria-label="Demo prices by seat zone"
-              className="mt-6 flex flex-wrap justify-center gap-2"
-            >
-              {demoSeatZones.map((zone) => (
-                <span
-                  key={zone.id}
-                  className="flex items-center gap-2 bg-white/[0.06] px-3 py-2 text-[10px] text-white/70 sm:text-xs"
-                >
-                  <span className="font-cinema-display font-bold uppercase tracking-wide text-white">
-                    {zone.name}
+            <ul className="flex gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible">
+              {chosenSeats.map((seat) => (
+                <li key={seat.label} className="flex h-11 shrink-0 items-center gap-2.5 bg-[#221D1A] pl-3 pr-1">
+                  <span className="font-cinema-display text-[21px] font-extrabold leading-none">{seat.label}</span>
+                  <span className="text-xs text-[#A79E95]">
+                    {ZONE_NAMES[seat.zone]} · {formatMoney(seat.price)}
                   </span>
-                  <span>Rows {zone.rows}</span>
-                  <span className="font-semibold text-white">
-                    {formatDemoPrice(zone.price)} / seat
-                  </span>
-                </span>
+                  <button
+                    type="button"
+                    aria-label={`Remove seat ${seat.label}`}
+                    onClick={() => toggle(seat)}
+                    className="flex size-9 items-center justify-center border-0 bg-[#2E2724] text-[#F4EEE8]"
+                  >
+                    <X aria-hidden="true" className="size-[15px]" />
+                  </button>
+                </li>
               ))}
-            </div>
-
-            <p className="mt-3 text-center text-[10px] text-white/35">
-              Example seat prices only · EGP
-            </p>
-
-            <div className="mt-6 w-full overflow-x-auto overscroll-x-contain pb-3">
-              <div
-                className="mx-auto flex w-max min-w-full flex-col gap-5 px-2"
-              >
-                {demoSeatZones.map((zone) => {
-                  const rows = demoSeatRows.filter(
-                    (row) => row.zone === zone.id,
-                  );
-                  const firstIndex = demoSeatRows.findIndex(
-                    (row) => row.zone === zone.id,
-                  );
-                  return (
-                    <section
-                      key={zone.id}
-                      aria-labelledby={`demo-zone-${zone.id}`}
-                      className="flex flex-col gap-2"
-                    >
-                      <h3
-                        id={`demo-zone-${zone.id}`}
-                        className="mx-0 mr-auto border border-white/[0.08] bg-white/[0.04] px-3 py-1 text-[9px] font-bold uppercase tracking-[0.12em] text-white/55 sm:mx-auto sm:mr-0"
-                      >
-                        {zone.name} · Rows {zone.rows} ·{" "}
-                        {formatDemoPrice(zone.price)}
-                      </h3>
-                      <div
-                        role="grid"
-                        aria-label={`${zone.name} zone seats`}
-                        aria-rowcount={rows.length}
-                        aria-colcount={16}
-                        className="flex flex-col gap-2"
-                      >
-                        {rows.map((row, zoneRowIndex) => (
-                          <SeatRow
-                            key={row.label}
-                            row={row}
-                            rowIndex={firstIndex + zoneRowIndex}
-                            ariaRowIndex={zoneRowIndex + 1}
-                            selectedIds={selectedIds}
-                            focusedSeatId={focusedSeatId}
-                            seatRefs={seatRefs}
-                            onSeatFocus={setFocusedSeatId}
-                            onSeatSelect={selectSeat}
-                            onSeatKeyDown={handleSeatKeyDown}
-                          />
-                        ))}
-                      </div>
-                    </section>
-                  );
-                })}
-              </div>
-            </div>
-            <p className="mt-1 text-[10px] text-white/40">
-              Swipe or scroll sideways to view the full seat map.
-            </p>
+              {chosen.length === 0 ? (
+                <li className="flex h-11 items-center text-sm text-[#A79E95]">
+                  Choose seats on the map. Up to {max} per booking.
+                </li>
+              ) : null}
+            </ul>
           </div>
-        </section>
-
-        <section
-          aria-labelledby="seat-summary-heading"
-          className="border border-white/10 bg-[#151210] p-4 sm:p-5"
-        >
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-center">
-            <div className="min-w-0 flex-1">
-              <h2
-                id="seat-summary-heading"
-                className="text-[10px] font-bold uppercase tracking-[0.15em] text-white/50"
-              >
-                Your seats ·{" "}
-                <span aria-live="polite">
-                  {selectedSeats.length} of {demoSeatLimit}
-                </span>
-              </h2>
-              <div className="mt-3 flex min-h-11 flex-wrap items-center gap-2">
-                {selectedSeats.length > 0 ? (
-                  selectedSeats.map((seat) => (
-                    <span
-                      key={seat.id}
-                      className="inline-flex h-11 items-center gap-2 border border-white/[0.08] bg-white/[0.04] px-3"
-                    >
-                      <span className="font-cinema-display text-xl font-bold">
-                        {seat.id}
-                      </span>
-                      <span className="text-[10px] text-white/50">
-                        {zoneNames[seat.zone]} · {formatDemoPrice(seat.price)}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Remove seat ${seat.id}`}
-                        onClick={() => selectSeat(seat)}
-                        className="inline-flex size-8 items-center justify-center text-white/55 transition hover:bg-white/10 hover:text-white"
-                      >
-                        <X aria-hidden="true" className="size-4" />
-                      </button>
-                    </span>
-                  ))
-                ) : (
-                  <p className="text-xs text-white/50">
-                    Choose available seats on the map.
-                  </p>
-                )}
-              </div>
-              {notice && (
-                <p role="alert" className="mt-2 text-xs text-amber-100">
-                  {notice}
-                </p>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-5 border-t border-white/10 pt-4 lg:min-w-[340px] lg:justify-end lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
-              <div className="lg:text-right">
-                <span className="block text-[10px] font-semibold uppercase tracking-[0.15em] text-white/45">
-                  Demo total
-                </span>
-                <span
-                  aria-live="polite"
-                  className="mt-1 block font-cinema-display text-4xl font-bold leading-none sm:text-5xl"
-                >
-                  {formatDemoPrice(total)}
-                </span>
-              </div>
-              <button
-                type="button"
-                disabled={selectedSeats.length === 0}
-                onClick={() =>
-                  setContinueMessage(
-                    "Demo only: live availability, seat holds, booking summary, and checkout are not connected.",
-                  )
-                }
-                className="inline-flex h-12 w-full items-center justify-center gap-2 bg-primary px-6 text-sm font-bold text-primary-foreground transition hover:bg-accent disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/35 sm:w-auto sm:min-w-48 motion-reduce:transition-none"
-              >
-                Continue
-                <ArrowRight aria-hidden="true" className="size-4" />
-              </button>
-            </div>
+          <div className="flex flex-col items-start gap-1 sm:items-end sm:gap-1.5">
+            <span className="text-xs text-[#A79E95]">Total</span>
+            <span aria-live="polite" className="font-cinema-display text-[clamp(28px,3.2vw,46px)] font-extrabold leading-none">
+              {formatMoney({ amount: total, currency })}
+            </span>
           </div>
-          <p className="mt-4 text-[10px] leading-5 text-white/40">
-            Demo prices are illustrative. No reservation is created and seats
-            are not held.
-          </p>
-          {continueMessage && (
-            <p
-              role="status"
-              aria-live="polite"
-              className="mt-3 border border-amber-200/20 bg-amber-200/[0.06] px-3 py-2 text-xs text-amber-50/80"
+          {chosen.length > 0 && page.bookable ? (
+            <button
+              type="button"
+              onClick={onContinue}
+              disabled={createHold.isPending}
+              aria-busy={createHold.isPending || undefined}
+              className="flex h-[52px] flex-[1_1_150px] items-center justify-center gap-2.5 bg-primary text-base font-bold sm:h-[60px] sm:max-w-[260px]"
             >
-              {continueMessage}
-            </p>
+              {createHold.isPending ? (
+                <>
+                  <span aria-hidden="true" className="size-[18px] animate-spin rounded-full border-2 border-[#0D0B0A]/30 border-t-[#0D0B0A]" />
+                  Holding seats…
+                </>
+              ) : (
+                <>
+                  {signedIn ? "Continue to checkout" : "Continue"}
+                  <ArrowRight aria-hidden="true" className="size-[18px]" />
+                </>
+              )}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="h-[52px] flex-[1_1_150px] border-0 bg-[#2A2420] text-base font-bold text-[#8F867E] sm:h-[60px] sm:max-w-[260px]"
+            >
+              {page.bookable ? "Select a seat" : "Not on sale"}
+            </button>
           )}
+          {continueError ? (
+            <p role="alert" className="flex w-full items-start gap-2 text-sm text-[#FF6B5E]">
+              <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              {continueError}
+            </p>
+          ) : null}
+          <span className="hidden w-full text-xs text-[#8F867E] sm:block">
+            {signedIn
+              ? `Seats are held for ${page.holdMinutes}:00 once you continue.`
+              : `Next, sign in or create an account. Seats are held for ${page.holdMinutes}:00 once you continue.`}
+          </span>
         </section>
       </div>
-    </main>
-  );
-}
-
-export function SeatSelectionUnavailable({ demoHref }: { demoHref: string }) {
-  return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-5 pb-16 pt-32 sm:px-8">
-      <section
-        aria-labelledby="seat-map-unavailable-heading"
-        className="border border-white/10 bg-[#151210] p-8 text-center sm:p-12"
-      >
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">
-          Seat selection
-        </p>
-        <h1
-          id="seat-map-unavailable-heading"
-          className="mt-3 font-cinema-display text-4xl uppercase sm:text-5xl"
-        >
-          Live seat data isn&apos;t connected yet
-        </h1>
-        <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-white/60">
-          The seat map needs a backend layout and availability contract. You
-          can preview the interface with clearly labeled demo data; the demo
-          cannot reserve seats or create a booking.
-        </p>
-        <Link
-          href={demoHref}
-          className="mt-7 inline-flex h-12 items-center justify-center gap-2 bg-primary px-5 text-sm font-bold text-primary-foreground transition hover:bg-accent motion-reduce:transition-none"
-        >
-          Preview demo seat map
-          <ArrowRight aria-hidden="true" className="size-4" />
-        </Link>
-      </section>
     </main>
   );
 }

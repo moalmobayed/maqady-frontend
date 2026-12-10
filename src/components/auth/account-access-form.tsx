@@ -1,14 +1,15 @@
 "use client";
 
-import { Eye, EyeOff, LayoutDashboard, ShieldCheck, UserRound } from "@/components/ui/icons";
+import {
+  Eye,
+  EyeOff,
+  LayoutDashboard,
+  ShieldCheck,
+  UserRound,
+} from "@/components/ui/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  useEffect,
-  useState,
-  type FormEvent,
-  type MouseEvent,
-} from "react";
+import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import { useToast } from "@/components/ui/toast-provider";
 import { getBrowserReturnTo, getSafeReturnTo } from "@/lib/auth/return-to";
 import { useAuthMutation, useAuthSessionQuery } from "@/lib/auth/queries";
@@ -16,8 +17,18 @@ import { useAuthMutation, useAuthSessionQuery } from "@/lib/auth/queries";
 /** Shared demo accounts, so visitors can try both sides of Maqady in one click. */
 const DEMO_PASSWORD = "12345678";
 const DEMO_ACCOUNTS = [
-  { kind: "customer", label: "Sign in as customer", email: "customer.maqady@gmail.com", Icon: UserRound },
-  { kind: "admin", label: "Sign in as admin", email: "admin.maqady@gmail.com", Icon: LayoutDashboard },
+  {
+    kind: "customer",
+    label: "Sign in as customer",
+    email: "customer.maqady@gmail.com",
+    Icon: UserRound,
+  },
+  {
+    kind: "admin",
+    label: "Sign in as admin",
+    email: "admin.maqady@gmail.com",
+    Icon: LayoutDashboard,
+  },
 ] as const;
 
 type AccountAccessFormProps = {
@@ -41,9 +52,7 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
 
   useEffect(() => {
     if (!isCheckingSession && sessionQuery.data?.authenticated) {
-      router.replace(
-        sessionQuery.data.kind === "staff" ? "/admin" : "/",
-      );
+      router.replace(sessionQuery.data.kind === "staff" ? "/admin" : "/");
       router.refresh();
     }
   }, [isCheckingSession, router, sessionQuery.data]);
@@ -94,7 +103,12 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
     setFeedback("");
     setDemoKind(account.kind);
     authMutation.mutate(
-      { mode: "sign-in", email: account.email, password: DEMO_PASSWORD, rememberMe: false },
+      {
+        mode: "sign-in",
+        email: account.email,
+        password: DEMO_PASSWORD,
+        rememberMe: false,
+      },
       {
         onSuccess: (signedIn) => finishSignIn(signedIn.kind),
         onError: (error) => setFeedback(error.message),
@@ -119,7 +133,9 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
         : isCreateAccount
           ? (returnTo ?? "/profile")
           : // An explicit ?returnTo= (a booking step, a session that expired) wins.
-            (getSafeReturnTo(new URLSearchParams(window.location.search).get("returnTo")) ?? "/");
+            (getSafeReturnTo(
+              new URLSearchParams(window.location.search).get("returnTo"),
+            ) ?? "/");
     router.replace(destination);
     router.refresh();
   }
@@ -156,7 +172,9 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
   return (
     <main className="mx-auto flex min-h-[calc(100svh-5rem)] w-full max-w-[1080px] flex-1 items-center px-5 py-12 pt-28 sm:px-8">
       <section
-        aria-label={isCreateAccount ? "Create your Maqady account" : "Sign in to Maqady"}
+        aria-label={
+          isCreateAccount ? "Create your Maqady account" : "Sign in to Maqady"
+        }
         className="mx-auto w-full max-w-[760px]"
       >
         <nav
@@ -201,6 +219,43 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
           aria-busy={isSubmitting}
           aria-label={isCreateAccount ? "Create account form" : "Sign-in form"}
         >
+          {!isCreateAccount && (
+            <div className="border border-primary/40 bg-primary/[0.04] p-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/55">
+                Demo accounts
+              </p>
+              <p className="mt-1 text-sm leading-6 text-white/60">
+                Try Maqady in one click. Both use the password {DEMO_PASSWORD}.
+              </p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {DEMO_ACCOUNTS.map((account) => (
+                  <button
+                    key={account.kind}
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => signInAsDemo(account)}
+                    className="flex min-h-14 items-center gap-3 border border-white/25 px-4 py-2 text-left transition-colors hover:border-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <account.Icon
+                      aria-hidden="true"
+                      className="size-5 shrink-0 text-primary"
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-[15px] font-bold text-white">
+                        {demoKind === account.kind
+                          ? "Signing in..."
+                          : account.label}
+                      </span>
+                      <span className="block truncate text-xs text-white/55">
+                        {account.email}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {isCreateAccount && (
             <div className="space-y-2">
               <label
@@ -321,36 +376,6 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
                 ? "Create account"
                 : "Sign in"}
           </button>
-
-          {!isCreateAccount && (
-            <div className="border border-white/15 p-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/55">
-                Demo accounts
-              </p>
-              <p className="mt-1 text-sm leading-6 text-white/60">
-                Try Maqady in one click. Both use the password {DEMO_PASSWORD}.
-              </p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                {DEMO_ACCOUNTS.map((account) => (
-                  <button
-                    key={account.kind}
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={() => signInAsDemo(account)}
-                    className="flex min-h-14 items-center gap-3 border border-white/25 px-4 py-2 text-left transition-colors hover:border-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <account.Icon aria-hidden="true" className="size-5 shrink-0 text-primary" />
-                    <span className="min-w-0">
-                      <span className="block text-[15px] font-bold text-white">
-                        {demoKind === account.kind ? "Signing in..." : account.label}
-                      </span>
-                      <span className="block truncate text-xs text-white/55">{account.email}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
 
           {feedback && (
             <p

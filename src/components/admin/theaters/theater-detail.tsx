@@ -1,16 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Armchair,
-  Banknote,
-  Clock,
-  Gauge,
-  MapPin,
-  Phone,
-  Sparkles,
-  type LucideIcon,
-} from "lucide-react";
+import { MapPin } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useToast } from "@/components/ui/toast-provider";
 import { AdminApiError, theatersApi } from "@/lib/admin/theaters/api";
@@ -24,19 +15,13 @@ import {
   LocationTab,
   PricingTab,
 } from "./theater-settings-tabs";
-import { ErrorBlock, LoadingBlock, PageTitle, Switch, primaryButton } from "./theater-ui";
+import { AdminEditorTabs } from "@/components/admin/admin-editor-tabs";
+import { THEATER_TABS, TheaterEditorHeader, tabFrom, type TheaterEditorTab } from "./theater-editor-chrome";
+import { ErrorBlock, LoadingBlock, Switch, TheaterStatusBadge } from "./theater-ui";
 import { THEATERS_KEY } from "./theaters-list";
 
-const TABS = [
-  { key: "overview", label: "Overview", icon: Gauge },
-  { key: "location", label: "Location", icon: MapPin },
-  { key: "hours", label: "Opening hours", icon: Clock },
-  { key: "contacts", label: "Contacts", icon: Phone },
-  { key: "facilities", label: "Facilities", icon: Sparkles },
-  { key: "halls", label: "Halls", icon: Armchair },
-  { key: "pricing", label: "Pricing", icon: Banknote },
-] as const satisfies readonly { key: string; label: string; icon: LucideIcon }[];
-type TabKey = (typeof TABS)[number]["key"];
+export const primaryAction =
+  "inline-flex min-h-12 items-center justify-center gap-2 bg-primary px-5 text-sm font-bold text-primary-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50";
 
 const BLOCKER_LABELS: Record<string, string> = {
   prices: "default prices (Pricing tab)",
@@ -51,7 +36,7 @@ export function TheaterDetail({ theaterId }: { theaterId: number }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const requested = searchParams.get("tab");
-  const tab: TabKey = TABS.some((entry) => entry.key === requested) ? (requested as TabKey) : "overview";
+  const tab = tabFrom(THEATER_TABS, requested);
   const theater = useQuery({ queryKey: theaterKey(theaterId), queryFn: () => theatersApi.get(theaterId) });
 
   if (theater.isPending) return <LoadingBlock rows={8} />;
@@ -69,47 +54,44 @@ export function TheaterDetail({ theaterId }: { theaterId: number }) {
   }
   const data = theater.data;
 
+  const counts: Partial<Record<TheaterEditorTab, number>> = {
+    contacts: data.phones.length,
+    facilities: data.facilities.length,
+  };
+
   return (
-    <div className="flex flex-col gap-[22px] pb-28">
-      <PageTitle
-        back={{ href: "/admin/theaters", label: "Theaters" }}
+    <div className="mx-auto w-full max-w-[1500px] space-y-4 pb-28">
+      <TheaterEditorHeader
         title={data.name}
-        subtitle={
-          <span className="flex items-center gap-2">
-            <MapPin aria-hidden="true" className="size-[15px]" />
-            {data.address}, {data.district}, {data.city}
-          </span>
+        meta={
+          <>
+            <TheaterStatusBadge status={data.status} />
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin aria-hidden="true" className="size-3" />
+              {data.address}, {data.district}, {data.city}
+            </span>
+          </>
         }
         aside={<SellingControl theater={data} />}
       />
 
-      <div
-        role="tablist"
-        aria-label="Theater settings"
-        className="flex overflow-x-auto border-b border-white/10 [scrollbar-width:none]"
-      >
-        {TABS.map(({ key, label, icon: Icon }) => {
-          const selected = key === tab;
-          return (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => router.replace(`${pathname}?tab=${key}`, { scroll: false })}
-              className={`flex h-12 shrink-0 items-center gap-2 border-0 border-b-[3px] border-solid bg-transparent px-4 text-sm font-semibold whitespace-nowrap transition-colors ${
-                selected ? "text-stone-100" : "text-stone-400 hover:text-stone-200"
-              }`}
-              style={{ borderBottomColor: selected ? "#F2601E" : "transparent" }}
-            >
-              <Icon aria-hidden="true" className="size-[15px]" />
-              {label}
-            </button>
-          );
-        })}
-      </div>
+      <AdminEditorTabs
+        tabs={THEATER_TABS}
+        activeTab={tab}
+        counts={counts}
+        onChange={(next) => router.replace(`${pathname}?tab=${next}`, { scroll: false })}
+        label="Theater settings"
+        idPrefix="theater-tab"
+        panelId="theater-tab-panel"
+      />
 
-      <div role="tabpanel" className="flex flex-col gap-5">
+      <div
+        id="theater-tab-panel"
+        role="tabpanel"
+        aria-labelledby={`theater-tab-${tab}`}
+        tabIndex={0}
+        className="flex min-w-0 flex-col gap-5 outline-none"
+      >
         {tab === "overview" && <TheaterOverviewTab theater={data} />}
         {tab === "location" && <LocationTab key={data.updatedAt} theater={data} />}
         {tab === "hours" && <HoursTab key={data.updatedAt} theater={data} />}
@@ -154,7 +136,7 @@ function SellingControl({ theater }: { theater: Theater }) {
           type="button"
           disabled={blockers.length > 0 || write.isPending}
           onClick={() => write.mutate(() => theatersApi.update(theater.id, { status: "active" }))}
-          className={primaryButton}
+          className={primaryAction}
         >
           {write.isPending ? "Publishing…" : "Publish theater"}
         </button>
@@ -169,7 +151,7 @@ function SellingControl({ theater }: { theater: Theater }) {
 
   const selling = theater.status === "active";
   return (
-    <span className="flex h-12 items-center gap-3 border border-white/[0.16] px-4 text-sm font-semibold text-stone-100">
+    <span className="flex min-h-12 items-center gap-3 border border-white/[0.14] bg-[#151311] px-4 text-sm font-semibold text-stone-100">
       <Switch
         checked={selling}
         disabled={write.isPending}

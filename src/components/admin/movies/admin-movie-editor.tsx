@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ArrowLeft, ExternalLink, Eye } from "lucide-react";
+import { ArrowLeft, ExternalLink, Eye } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
@@ -31,6 +31,7 @@ import {
   AdminMoviePrototypeNotice,
   AdminMovieStatusBadge,
 } from "./admin-movie-shared";
+import { AdminUnsavedBar } from "../admin-unsaved-bar";
 import { AdminMovieTabs } from "./admin-movie-tabs";
 import { AdminMovieCastCrewTab } from "./tabs/admin-movie-cast-crew-tab";
 import { AdminMovieDetailsTab } from "./tabs/admin-movie-details-tab";
@@ -761,44 +762,13 @@ export function AdminMovieEditor({
       </div>
 
       {hasUnsavedChanges && (
-        <div className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.14] bg-[#191614] px-4 py-4 shadow-[0_-8px_24px_rgba(0,0,0,0.28)] sm:px-6 lg:left-[248px] lg:px-8">
-          <div className="min-w-0">
-            <p className="inline-flex items-center gap-2 text-sm font-semibold text-stone-100">
-              <AlertCircle
-                aria-hidden="true"
-                className="size-4 text-stone-300"
-              />
-              Unsaved changes
-            </p>
-            {saveErrorMessage && (
-              <p role="alert" className="mt-1 max-w-2xl text-xs text-red-300">
-                {saveErrorMessage}
-              </p>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={discardChanges}
-              disabled={isSaving}
-              className="min-h-12 border border-white/[0.2] px-5 text-sm font-semibold text-stone-100 hover:border-white/40 hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Discard
-            </button>
-            <button
-              type="button"
-              onClick={saveChanges}
-              disabled={isSaving}
-              className="min-h-12 bg-primary px-5 text-sm font-bold text-primary-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isSaving
-                ? "Saving..."
-                : isNewMovie
-                  ? "Create movie"
-                  : "Save movie"}
-            </button>
-          </div>
-        </div>
+        <AdminUnsavedBar
+          error={saveErrorMessage}
+          pending={isSaving}
+          saveLabel={isNewMovie ? "Create movie" : "Save movie"}
+          onDiscard={discardChanges}
+          onSave={saveChanges}
+        />
       )}
     </div>
   );

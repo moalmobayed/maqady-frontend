@@ -5,11 +5,13 @@ export function AdminMovieField({
   children,
   className = "",
   hint,
+  error,
 }: {
   label: string;
   children: ReactNode;
   className?: string;
   hint?: string;
+  error?: string;
 }) {
   return (
     <label className={`block min-w-0 ${className}`}>
@@ -18,6 +20,11 @@ export function AdminMovieField({
       </span>
       {children}
       {hint && <span className="mt-1 block text-[11px] text-stone-500">{hint}</span>}
+      {error && (
+        <span role="alert" className="mt-1 block text-[11px] text-red-300">
+          {error}
+        </span>
+      )}
     </label>
   );
 }

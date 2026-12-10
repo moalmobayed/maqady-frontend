@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { AdminUnsavedBar } from "@/components/admin/admin-unsaved-bar";
 import { formatEgp } from "@/components/admin/overview-formatters";
 import type {
   Facility,
@@ -276,47 +277,29 @@ export const iconButton =
 export const dangerIconButton =
   "inline-flex size-9 items-center justify-center border border-rose-400/40 text-rose-300 transition hover:border-rose-300 disabled:cursor-not-allowed disabled:opacity-40";
 
-/** The bar along the bottom while a tab has unsaved changes. */
+/** The bar along the bottom while a tab has unsaved changes; the same bar as the movie editor's. */
 export function UnsavedBar({
   name,
   pending,
+  error,
   onDiscard,
   onSave,
 }: {
   name: string;
   pending: boolean;
+  error?: string | null;
   onDiscard: () => void;
   onSave: () => void;
 }) {
   return (
-    <div
-      role="region"
-      aria-label="Unsaved changes"
-      className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center gap-3 border-t border-orange-500/50 bg-[#1f1b18] px-4 py-3.5 sm:px-6 lg:left-[248px] lg:px-8"
-    >
-      <span className="flex items-center gap-2 text-sm font-semibold text-stone-100">
-        <CircleAlert aria-hidden="true" className="size-[17px]" />
-        Unsaved changes to {name}
-      </span>
-      <span className="ml-auto flex gap-2">
-        <button
-          type="button"
-          onClick={onDiscard}
-          disabled={pending}
-          className="h-11 border border-white/30 px-4 text-sm font-semibold text-stone-100 disabled:opacity-50"
-        >
-          Discard
-        </button>
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={pending}
-          className="h-11 bg-orange-600 px-[18px] text-sm font-bold text-[#0d0b0a] hover:bg-orange-500 disabled:opacity-60"
-        >
-          {pending ? "Saving…" : "Save changes"}
-        </button>
-      </span>
-    </div>
+    <AdminUnsavedBar
+      title={`Unsaved changes to ${name}`}
+      error={error}
+      pending={pending}
+      saveLabel="Save theater"
+      onDiscard={onDiscard}
+      onSave={onSave}
+    />
   );
 }
 

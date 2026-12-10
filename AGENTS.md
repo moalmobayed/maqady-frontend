@@ -26,4 +26,5 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## Development and validation
 
 - Use `npm run lint` for linting and `npm run build` for production-build validation.
+- Merge to `main` after every change: once typecheck, lint and build pass, merge it into `main` and push, without asking first. Stop and ask only when a merge conflict needs a decision or a check fails.
 - Before changing Next.js APIs, read the relevant guide in `node_modules/next/dist/docs/` as required above.

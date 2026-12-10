@@ -33,6 +33,7 @@ export function createBlankAdminMovie(): AdminMovieEditorState {
     showtimes: [],
     publishing: {
       featureInHomeCarousel: false,
+      featuredPosition: null,
       heroVideoId: "",
       ticketsOnSaleFrom: "",
       hideAfter: "",

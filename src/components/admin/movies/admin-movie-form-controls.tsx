@@ -77,8 +77,8 @@ export function AdminMovieToggle({
           checked
             ? "border-orange-400 bg-orange-500/20"
             : "border-white/20 bg-white/[0.04]"
-        } after:absolute after:top-0.5 after:size-3.5 after:bg-stone-300 after:transition ${
-          checked ? "after:left-[18px] after:bg-orange-300" : "after:left-0.5"
+        } after:absolute after:top-0.5 after:size-3.5 after:transition-all ${
+          checked ? "after:left-[18px] after:bg-orange-300" : "after:left-0.5 after:bg-stone-300"
         } peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-orange-300`}
       />
       <span className="min-w-0">

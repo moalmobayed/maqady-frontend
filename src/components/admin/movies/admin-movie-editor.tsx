@@ -5,6 +5,9 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { useToast } from "@/components/ui/toast-provider";
+import { carouselSlots } from "@/lib/admin/movies/carousel";
+import { homeKeys, useHomeData } from "@/lib/home/queries";
+import { useQueryClient } from "@tanstack/react-query";
 import type { ImageAsset } from "@/lib/home/types";
 import {
   adminMovieGenreIds,
@@ -266,6 +269,25 @@ function buildMovieUpdatePayload(
     payload.ratingSource = ratingIsNull ? null : ratingSource;
   }
 
+  const publishing = movie.publishing;
+  const savedPublishing = savedMovie.publishing;
+  if (publishing.heroVideoId !== savedPublishing.heroVideoId) {
+    const heroVideoId = publishing.heroVideoId ? Number(publishing.heroVideoId) : null;
+    if (heroVideoId !== null && !Number.isSafeInteger(heroVideoId)) {
+      return { ok: false, message: "Choose the hero trailer again." };
+    }
+    payload.heroVideoId = heroVideoId;
+  }
+
+  const position = publishing.featureInHomeCarousel ? publishing.featuredPosition : null;
+  const savedPosition = savedPublishing.featureInHomeCarousel
+    ? savedPublishing.featuredPosition
+    : null;
+  if (publishing.featureInHomeCarousel && position === null) {
+    return { ok: false, message: "Choose a home carousel slot for this movie." };
+  }
+  if (position !== savedPosition) payload.featuredPosition = position;
+
   return { ok: true, payload };
 }
 
@@ -291,6 +313,12 @@ function mergePersistedMovieDetails(
     rating: updated.rating,
     ratingSource: updated.ratingSource,
     genres: updated.genres,
+    publishing: {
+      ...current.publishing,
+      featureInHomeCarousel: updated.publishing.featureInHomeCarousel,
+      featuredPosition: updated.publishing.featuredPosition,
+      heroVideoId: updated.publishing.heroVideoId,
+    },
     lastEditedAt: updated.lastEditedAt,
   };
 }
@@ -360,6 +388,10 @@ function mergeMovieAfterUpdate(
     genres: sameGenres(current.genres, submitted.genres)
       ? updated.genres
       : current.genres,
+    publishing:
+      JSON.stringify(current.publishing) === JSON.stringify(submitted.publishing)
+        ? merged.publishing
+        : current.publishing,
   };
 }
 
@@ -373,6 +405,9 @@ export function AdminMovieEditor({
   const [saveError, setSaveError] = useState<string | null>(null);
   const createMovieMutation = useCreateAdminMovie();
   const updateMovieMutation = useUpdateAdminMovie();
+  const releaseSlotMutation = useUpdateAdminMovie();
+  const home = useHomeData();
+  const queryClient = useQueryClient();
   const idempotencyRequest = useRef<{
     fingerprint: string;
     key: string;
@@ -389,7 +424,9 @@ export function AdminMovieEditor({
     updateMovieMutation.error?.message ??
     null;
   const isSaving =
-    createMovieMutation.isPending || updateMovieMutation.isPending;
+    createMovieMutation.isPending ||
+    updateMovieMutation.isPending ||
+    releaseSlotMutation.isPending;
   const isNewMovie =
     movie.dataAvailability === "local-draft" && !movie.publicSlug;
   const selectedTab = searchParams.get("tab");
@@ -635,9 +672,46 @@ export function AdminMovieEditor({
       return;
     }
 
+    const movieId = movie.id;
+    void (async () => {
+      const position = payloadResult.payload.featuredPosition;
+      if (typeof position === "number") {
+        // The carousel slot may belong to another movie: move that one out first.
+        const fresh = (await home.refetch()).data?.featured ?? home.data?.featured ?? [];
+        const holder = carouselSlots(fresh, movieId).find(
+          (slot) => slot.position === position,
+        )?.holder;
+        if (holder) {
+          try {
+            await releaseSlotMutation.mutateAsync({
+              movieId: holder.id,
+              payload: { featuredPosition: null },
+              idempotencyKey: crypto.randomUUID(),
+            });
+          } catch (error) {
+            setSaveError(
+              `Couldn't free carousel slot ${position} from ${holder.title}: ${
+                error instanceof Error ? error.message : "please try again."
+              }`,
+            );
+            return;
+          }
+        }
+      }
+      sendUpdate(movieId);
+    })();
+  }
+
+  function sendUpdate(movieId: number) {
+    const submittedMovie = movie;
+    const payloadResult = buildMovieUpdatePayload(movie, savedMovie);
+    if (!payloadResult.ok) {
+      setSaveError(payloadResult.message);
+      return;
+    }
     updateMovieMutation.mutate(
       {
-        movieId: movie.id,
+        movieId,
         payload: payloadResult.payload,
         idempotencyKey: idempotencyKeyForPayload(payloadResult.payload),
       },
@@ -681,11 +755,22 @@ export function AdminMovieEditor({
             );
           }
 
+          if (
+            "featuredPosition" in payloadResult.payload ||
+            "heroVideoId" in payloadResult.payload ||
+            "status" in payloadResult.payload
+          ) {
+            void queryClient.invalidateQueries({ queryKey: homeKeys.all });
+          }
           showToast({
             title: "Movie saved",
             message:
-              "Movie details and status were saved to the service. Carousel settings, credits, showtimes, and unsupported media options remain local previews.",
-            variant: "info",
+              "featuredPosition" in payloadResult.payload
+                ? payloadResult.payload.featuredPosition === null
+                  ? "Saved. The movie is no longer in the home carousel."
+                  : `Saved. The movie is in slot ${payloadResult.payload.featuredPosition} of the home carousel.`
+                : "Your changes were saved.",
+            variant: "success",
           });
         },
       },
@@ -751,9 +836,6 @@ export function AdminMovieEditor({
               View on site
             </span>
           )}
-          <span className="inline-flex min-h-9 items-center border border-white/[0.1] px-3 text-[10px] uppercase tracking-wide text-stone-500">
-            Local preview
-          </span>
         </div>
       </section>
 

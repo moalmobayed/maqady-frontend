@@ -388,6 +388,13 @@ export function mapAdminMoviesPage(value: unknown): AdminMoviesPage {
     nextCursor: response.nextCursor,
     total: count(response.total, "total"),
     statusCounts,
+    ...(typeof response.page === "number"
+      ? {
+          page: count(response.page, "page"),
+          pageSize: count(response.pageSize, "pageSize"),
+          totalPages: count(response.totalPages, "totalPages"),
+        }
+      : {}),
   };
 }
 
@@ -519,6 +526,7 @@ export function mapAdminMovieDetails(
     showtimes: [],
     publishing: {
       featureInHomeCarousel: featuredPosition !== null,
+      featuredPosition,
       heroVideoId,
       ticketsOnSaleFrom: "",
       hideAfter: "",

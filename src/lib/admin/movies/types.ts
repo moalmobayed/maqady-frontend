@@ -104,6 +104,10 @@ export type AdminMoviesPage = {
   nextCursor: string | null;
   total: number;
   statusCounts: AdminMovieStatusCounts;
+  /** Set in page mode (`page`/`pageSize` asked for). */
+  page?: number;
+  pageSize?: number;
+  totalPages?: number;
 };
 
 export type AdminMovieArchiveResult = {
@@ -221,6 +225,8 @@ export type AdminMovieEditorState = {
   showtimes: AdminMovieShowtime[];
   publishing: {
     featureInHomeCarousel: boolean;
+    /** The home carousel slot (1–5) the movie holds or will take; null when not featured. */
+    featuredPosition: number | null;
     heroVideoId: string;
     ticketsOnSaleFrom: string;
     hideAfter: string;

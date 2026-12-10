@@ -106,10 +106,8 @@ export function AdminMoviePrototypeNotice() {
       role="status"
       className="border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2 text-xs leading-5 text-amber-100/80"
     >
-      Movie details and status, bulk archives, movie deletion, poster/photo
-      uploads, and YouTube video additions are saved to the service. Changes to
-      backdrop, video files, media ordering, hero/backdrop selection, credits,
-      showtimes, and other publishing settings remain local previews.
+      Movie details, status, the home carousel slot, the hero trailer, the
+      backdrop, posters, photos and YouTube videos are saved to the service.
     </p>
   );
 }

@@ -5,6 +5,12 @@ import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import type { AdminMovieEditorState, AdminMovieStatus } from "@/lib/admin/movies/types";
 import { canTransitionAdminMovieStatus } from "@/lib/admin/movies/queries";
 import {
+  canFeatureStatus,
+  carouselSlots,
+  firstFreeCarouselPosition,
+} from "@/lib/admin/movies/carousel";
+import { useHomeData } from "@/lib/home/queries";
+import {
   AdminMovieField,
   AdminMovieSectionHeading,
   AdminMovieToggle,
@@ -51,6 +57,21 @@ export function AdminMoviePublishingTab({
   onChange: (movie: AdminMovieEditorState) => void;
 }) {
   const [confirmArchiveOpen, setConfirmArchiveOpen] = useState(false);
+  const home = useHomeData();
+  const slots = carouselSlots(home.data?.featured ?? [], movie.id);
+  const featured = movie.publishing.featureInHomeCarousel;
+  const chosenSlot = slots.find(
+    (slot) => slot.position === movie.publishing.featuredPosition,
+  );
+
+  function setFeatured(checked: boolean) {
+    updatePublishing({
+      featureInHomeCarousel: checked,
+      featuredPosition: checked
+        ? (movie.publishing.featuredPosition ?? firstFreeCarouselPosition(slots))
+        : null,
+    });
+  }
 
   function updatePublishing(
     updates: Partial<AdminMovieEditorState["publishing"]>,
@@ -141,13 +162,57 @@ export function AdminMoviePublishingTab({
 
       <section className="space-y-5 border border-white/[0.08] bg-[#151311] p-4 sm:p-5">
         <AdminMovieToggle
-          checked={movie.publishing.featureInHomeCarousel}
-          onChange={(checked) =>
-            updatePublishing({ featureInHomeCarousel: checked })
-          }
+          checked={featured}
+          onChange={setFeatured}
           label="Feature in the home trailer carousel"
-          description="Include this movie in the featured content on the home page."
+          description="Show this movie in the hero carousel at the top of the home page. Save the movie to apply."
         />
+
+        {featured && (
+          <div className="space-y-2 border-t border-white/[0.07] pt-4">
+            <AdminMovieField
+              label="Carousel slot"
+              hint="The carousel holds five movies. Picking a taken slot moves that movie out when you save."
+            >
+              <select
+                value={movie.publishing.featuredPosition ?? ""}
+                onChange={(event) =>
+                  updatePublishing({
+                    featuredPosition: event.target.value
+                      ? Number(event.target.value)
+                      : null,
+                  })
+                }
+                className={adminMovieInputClassName}
+              >
+                <option value="">Choose a slot</option>
+                {slots.map((slot) => (
+                  <option key={slot.position} value={slot.position}>
+                    {`Slot ${slot.position} — ${slot.holder ? `now ${slot.holder.title}` : "free"}`}
+                  </option>
+                ))}
+              </select>
+            </AdminMovieField>
+            {chosenSlot?.holder && (
+              <p className="text-xs leading-5 text-amber-200/80">
+                Saving takes slot {chosenSlot.position} from {chosenSlot.holder.title}, which
+                leaves the carousel.
+              </p>
+            )}
+            {!canFeatureStatus(movie.status) && (
+              <p className="text-xs leading-5 text-amber-200/80">
+                Only Coming soon or Now showing movies can be featured. Change the
+                status above first.
+              </p>
+            )}
+            {!movie.publishing.heroVideoId && (
+              <p className="text-xs leading-5 text-amber-200/80">
+                A featured movie needs a hero trailer. Choose one below
+                {movie.videos.length === 0 ? " after adding a video in the Media tab" : ""}.
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="border-t border-white/[0.07] pt-4">
           <AdminMovieField
@@ -170,33 +235,6 @@ export function AdminMoviePublishingTab({
           </AdminMovieField>
         </div>
 
-        <div className="grid gap-3 border-t border-white/[0.07] pt-4 sm:grid-cols-2">
-          <AdminMovieField label="Tickets on sale from">
-            <input
-              type="date"
-              value={movie.publishing.ticketsOnSaleFrom}
-              onChange={(event) =>
-                updatePublishing({ ticketsOnSaleFrom: event.target.value })
-              }
-              className={adminMovieInputClassName}
-            />
-          </AdminMovieField>
-          <AdminMovieField label="Hide after">
-            <input
-              type="date"
-              value={movie.publishing.hideAfter}
-              onChange={(event) =>
-                updatePublishing({ hideAfter: event.target.value })
-              }
-              min={movie.publishing.ticketsOnSaleFrom || undefined}
-              className={adminMovieInputClassName}
-            />
-          </AdminMovieField>
-        </div>
-        <p className="border-t border-white/[0.07] pt-3 text-[11px] leading-5 text-stone-500">
-          These settings are local preview values; they will not change what
-          customers see until the admin API is connected.
-        </p>
       </section>
       </div>
       <ConfirmationDialog

@@ -167,7 +167,7 @@ export function AdminMovieVideosSection({
           movieId: movie.id,
           videoId: persistedVideoId,
         });
-        updateVideos(movie.videos.filter((item) => item.id !== video.id));
+        onVideosSaved(movie.videos.filter((item) => item.id !== video.id));
         showToast({
           title: "Video deleted",
           message: `${video.title} was removed from the movie.`,

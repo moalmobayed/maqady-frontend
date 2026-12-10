@@ -1,5 +1,6 @@
 "use client";
 
+import { clock12 } from "@/lib/clock";
 import { Film, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type {
@@ -276,7 +277,7 @@ export function AdminShowtimeDetailDrawer({
                     month: "short",
                   })}
                   {" · "}
-                  {showtime.startsAt}–{showtime.endsAt}
+                  {clock12(showtime.startsAt)}–{clock12(showtime.endsAt)}
                 </p>
               </div>
             </div>
@@ -326,7 +327,7 @@ export function AdminShowtimeDetailDrawer({
                 Showtime
               </p>
               <p className="mt-2 text-sm text-stone-100">
-                {showtime.startsAt}–{showtime.endsAt}
+                {clock12(showtime.startsAt)}–{clock12(showtime.endsAt)}
               </p>
               <p className="mt-1 text-xs text-stone-400">
                 {showtime.hall} · {seatCapacity} seats ·{" "}

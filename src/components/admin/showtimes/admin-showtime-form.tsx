@@ -1,5 +1,6 @@
 "use client";
 
+import { clock12 } from "@/lib/clock";
 import {
   AlertCircle,
   ArrowLeft,
@@ -627,7 +628,7 @@ export function AdminShowtimeForm() {
               {selectedHall
                 ? `${selectedHall.name} (${hallFormatLabel(selectedHall.format)}, ${selectedHall.seatCount} seats)`
                 : "No active hall selected"}{" "}
-              · starts at {startTime}
+              · starts at {clock12(startTime)}
             </p>
           </div>
 
@@ -676,7 +677,7 @@ export function AdminShowtimeForm() {
                       </p>
                       <p className="mt-0.5 text-[10px] leading-4 text-stone-400">
                         {result.startsAt && result.endsAt
-                          ? `${result.startsAt.slice(11, 16)}–${result.endsAt.slice(11, 16)}`
+                          ? `${clock12(result.startsAt.slice(11, 16))}–${clock12(result.endsAt.slice(11, 16))}`
                           : "Schedule window is enforced by the showtime service"}
                         {result.conflicts.length > 0
                           ? ` · ${result.conflicts.length} conflict${result.conflicts.length === 1 ? "" : "s"}`
@@ -693,7 +694,7 @@ export function AdminShowtimeForm() {
                                 onClick={() => selectTime(time)}
                                 className="min-h-7 border border-sky-400/30 px-2 font-mono text-[10px] text-sky-200 hover:bg-sky-400/10"
                               >
-                                Try {time}
+                                Try {clock12(time)}
                               </button>
                             ) : (
                               <span key={index} className="text-[10px] text-sky-200">
@@ -725,7 +726,7 @@ export function AdminShowtimeForm() {
                     className="inline-flex min-h-8 items-center gap-1 border border-emerald-500/20 bg-emerald-500/[0.04] px-2 text-[10px] font-mono text-emerald-200 hover:bg-emerald-500/[0.1]"
                   >
                     <Check aria-hidden="true" className="size-3" />
-                    {time}
+                    {clock12(time)}
                   </button>
                 ))}
               </div>

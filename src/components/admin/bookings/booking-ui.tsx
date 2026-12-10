@@ -30,7 +30,7 @@ export function showDateTime(iso: string): string {
 }
 
 export function time(iso: string): string {
-  return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: ZONE }).format(
+  return new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: ZONE }).format(
     new Date(iso),
   );
 }

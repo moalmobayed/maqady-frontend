@@ -1,5 +1,6 @@
 "use client";
 
+import { clock12 } from "@/lib/clock";
 import { CalendarDays, Clock3, List, LoaderCircle, Rows3 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -91,9 +92,9 @@ function ShowtimeTimeline({
                   const cleaningWidth = (20 / timelineMinutes) * 100;
                   return (
                     <div key={item.id} className="absolute top-2 flex h-[48px] min-w-0" style={{ left: `${left}%`, width: `${width + cleaningWidth}%` }}>
-                      <button type="button" onClick={() => onSelectShowtime(showtime)} className="min-w-0 flex-1 overflow-hidden border border-white/[0.08] bg-[#292522] px-2 py-1.5 text-left hover:border-orange-400/40 hover:bg-[#302820]" style={{ width: `${(width / (width + cleaningWidth)) * 100}%` }} aria-label={`View ${showtime.movie} showtime details, ${showtime.startsAt} to ${showtime.endsAt}`}>
+                      <button type="button" onClick={() => onSelectShowtime(showtime)} className="min-w-0 flex-1 overflow-hidden border border-white/[0.08] bg-[#292522] px-2 py-1.5 text-left hover:border-orange-400/40 hover:bg-[#302820]" style={{ width: `${(width / (width + cleaningWidth)) * 100}%` }} aria-label={`View ${showtime.movie} showtime details, ${clock12(showtime.startsAt)} to ${clock12(showtime.endsAt)}`}>
                         <span className="block truncate text-[10px] font-semibold text-stone-100">{showtime.movie}</span>
-                        <p className="mt-0.5 truncate font-mono text-[9px] text-stone-400">{showtime.startsAt}–{showtime.endsAt}</p>
+                        <p className="mt-0.5 truncate font-mono text-[9px] text-stone-400">{clock12(showtime.startsAt)}–{clock12(showtime.endsAt)}</p>
                         <span className="mt-1 block h-0.5 bg-white/10"><span className="block h-full bg-[#f2601e]" style={{ width: `${showtime.soldPercent}%` }} /></span>
                       </button>
                       <span aria-label="Cleaning interval" className="w-[8px] shrink-0 border-y border-r border-amber-500/15" style={{ backgroundImage: "repeating-linear-gradient(135deg, rgb(251 191 36 / 0.25) 0, rgb(251 191 36 / 0.25) 2px, transparent 2px, transparent 5px)" }} />
@@ -119,7 +120,7 @@ function ShowtimeTable({ data, onSelectShowtime }: { data: AdminShowtimesPage; o
             const showtime = toAdminShowtime(item);
             return (
               <tr key={item.id} className="text-xs text-stone-300">
-                <td className="whitespace-nowrap font-mono text-stone-200">{showtime.startsAt}–{showtime.endsAt}</td>
+                <td className="whitespace-nowrap font-mono text-stone-200">{clock12(showtime.startsAt)}–{clock12(showtime.endsAt)}</td>
                 <th scope="row" className="min-w-[200px] text-left font-medium text-stone-100"><button type="button" onClick={() => onSelectShowtime(showtime)} className="text-left hover:text-orange-200">{showtime.movie}</button></th>
                 <td className="whitespace-nowrap">{showtime.hall} · {item.hall.format}</td>
                 <td className="min-w-[150px]"><div className="flex items-center gap-2"><span className="h-1.5 flex-1 bg-white/10"><span className="block h-full bg-[#f2601e]" style={{ width: `${item.soldShare}%` }} /></span><span className="w-12 text-right tabular-nums">{item.seatsSold}/{item.seatCapacity}</span></div></td>

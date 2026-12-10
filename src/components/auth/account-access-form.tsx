@@ -227,7 +227,7 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
             >
               Password
             </label>
-            <div className="flex h-[68px] border border-white/20 bg-[#14110f] focus-within:border-primary focus-within:outline focus-within:outline-2 focus-within:outline-offset-0 focus-within:outline-primary">
+            <div className="flex h-[68px] border border-white/20 bg-[#14110f] focus-within:border-primary focus-within:outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-offset-0 focus-within:outline-primary">
               <input
                 id="password"
                 name="password"

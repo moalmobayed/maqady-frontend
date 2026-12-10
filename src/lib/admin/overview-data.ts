@@ -350,9 +350,9 @@ export function mapAdminOverviewResponse(value: unknown): AdminOverviewData {
     throw new Error("Invalid overview response: serverTime.");
   }
   const timeFormatter = new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
-    hourCycle: "h23",
+    hour12: true,
     timeZone: "Africa/Cairo",
   });
   const tonight = array(

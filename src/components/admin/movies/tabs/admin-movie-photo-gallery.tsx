@@ -158,8 +158,7 @@ export function AdminMoviePhotoGallery({
           photoId,
         });
         knownPhotoIds.current.delete(photoToEdit.id);
-        onPhotoUploaded(replacement);
-        updatePhotos(
+        onPhotosSaved(
           movie.photos.map((photo) =>
             photo.id === photoToEdit.id ? replacement : photo,
           ),
@@ -183,7 +182,7 @@ export function AdminMoviePhotoGallery({
           caption: photoCaption.trim() || null,
         },
       });
-      updatePhotos(
+      onPhotosSaved(
         movie.photos.map((photo) =>
           photo.id === photoToEdit.id ? updatedPhoto : photo,
         ),
@@ -226,7 +225,7 @@ export function AdminMoviePhotoGallery({
           photoId,
         });
         knownPhotoIds.current.delete(photo.id);
-        updatePhotos(movie.photos.filter((item) => item.id !== photo.id));
+        onPhotosSaved(movie.photos.filter((item) => item.id !== photo.id));
         showToast({
           title: "Photo deleted",
           message: `${photo.title} was removed from the movie.`,

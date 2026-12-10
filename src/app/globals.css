@@ -167,6 +167,38 @@ a.movie-status-link[aria-current="page"] {
   outline-offset: 2px;
 }
 
+/* Text fields draw their focus line inside the box, so it never spills over neighbours. */
+:is(input, textarea, select):focus-visible {
+  outline-offset: -2px;
+}
+
+/* Brand scrollbars: the orange thumb on the dark track. */
+html {
+  scrollbar-color: rgb(249 115 22 / 55%) var(--background);
+}
+
+* {
+  scrollbar-width: thin;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--background);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgb(249 115 22 / 55%);
+  border: 2px solid var(--background);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
+}
+
 .site-search-container:focus-within {
   border-color: var(--button-primary);
 }
@@ -432,6 +464,52 @@ button:has(> svg:only-child):not([class^="bg-"]):not([class*=" bg-"]):focus-visi
 .ui-dialog::backdrop {
   background: rgb(0 0 0 / 72%);
   backdrop-filter: blur(4px);
+}
+
+/* Dialogs swipe up when they open and down when they close. */
+.ui-dialog {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 200ms ease,
+    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    overlay 260ms allow-discrete,
+    display 260ms allow-discrete;
+}
+
+.ui-dialog[open] {
+  opacity: 1;
+  transform: none;
+}
+
+.ui-dialog::backdrop {
+  opacity: 0;
+  transition:
+    opacity 220ms ease,
+    overlay 260ms allow-discrete,
+    display 260ms allow-discrete;
+}
+
+.ui-dialog[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  .ui-dialog[open] {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+
+  .ui-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dialog,
+  .ui-dialog::backdrop {
+    transition: none;
+  }
 }
 
 .showtime-ticker-viewport {

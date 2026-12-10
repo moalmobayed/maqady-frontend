@@ -604,7 +604,7 @@ export function AdminMovieEditor({
             showToast({
               title: "Movie created",
               message:
-                "Movie details were saved. Poster/photo uploads and YouTube video additions are now available; other media, credits, showtimes, and publishing changes remain local previews.",
+                "Movie details were saved. You can now add the poster, photos, backdrop and videos; each saves as you add it.",
               variant: "info",
             });
           },
@@ -627,10 +627,10 @@ export function AdminMovieEditor({
     if (Object.keys(payloadResult.payload).length === 0) {
       setSavedMovie(movie);
       showToast({
-        title: "Preview saved",
+        title: "All changes are saved",
         message:
-          "These editor changes are only a local preview; no movie update was sent to the service.",
-        variant: "info",
+          "Media changes save as soon as you make them, so there was nothing left to send.",
+        variant: "success",
       });
       return;
     }

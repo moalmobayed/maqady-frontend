@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 const sectionTitles: Record<string, string> = {
   movies: "Movies",
   people: "People",
-  theaters: "Theaters & halls",
   showtimes: "Showtimes",
   bookings: "Bookings",
   payments: "Payments",

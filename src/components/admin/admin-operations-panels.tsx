@@ -33,7 +33,7 @@ export function AdminOperationsPanels({
           <ul className="space-y-3">
             {tonight.map((showtime) => (
               <li
-                key={`${showtime.time}-${showtime.movie}-${showtime.hall}`}
+                key={`${showtime.time}-${showtime.movie}-${showtime.theater}-${showtime.hall}`}
                 className="grid grid-cols-[42px_minmax(0,1fr)_38px] items-center gap-3"
               >
                 <span className="font-mono text-xs text-stone-300">

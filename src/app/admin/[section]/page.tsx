@@ -7,7 +7,6 @@ const sectionTitles: Record<string, string> = {
   bookings: "Bookings",
   payments: "Payments",
   customers: "Customers",
-  "scan-tickets": "Scan tickets",
   staff: "Staff",
   "activity-log": "Activity log",
   "message-log": "Message log",

@@ -2,11 +2,11 @@ import { cookies } from "next/headers";
 import { ACCESS_TOKEN_COOKIE, apiUrl } from "@/lib/auth/session-tokens";
 
 /**
- * Forwards the admin workspace's theater and hall calls to the Maqady API with the staff
+ * Forwards the admin workspace's theater, hall and scan calls to the Maqady API with the staff
  * session's access token, which lives in an httpOnly cookie the browser cannot read.
- * Only the resources the Theaters & halls pages use are reachable.
+ * Only the resources the Theaters & halls and Scan tickets pages use are reachable.
  */
-const ALLOWED_ROOTS = new Set(["theaters", "halls", "overview"]);
+const ALLOWED_ROOTS = new Set(["theaters", "halls", "overview", "scans"]);
 const SEGMENT = /^[A-Za-z0-9_-]+$/;
 const REQUEST_TIMEOUT_MS = 20_000;
 

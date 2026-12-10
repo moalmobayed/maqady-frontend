@@ -10,6 +10,8 @@ import {
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ExportMenu } from "@/components/ui/data-table";
+import { http } from "@/lib/http/client";
 import { AdminOperationsPanels } from "@/components/admin/admin-operations-panels";
 import { AdminPanel } from "@/components/admin/admin-panel";
 import {
@@ -92,46 +94,24 @@ const periodValues: Record<OverviewRange, AdminOverviewPeriod> = {
   "30-days": "30d",
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 async function fetchAdminOverview(
   range: OverviewRange,
   theaterFilter: AdminTheaterFilter,
+  signal?: AbortSignal,
 ): Promise<AdminOverviewData> {
-  const searchParams = new URLSearchParams({
-    period: periodValues[range],
-  });
-  if (theaterFilter !== "all") {
-    searchParams.set("theaterId", String(theaterFilter));
-  }
-
-  const response = await fetch(`/api/admin/overview?${searchParams}`, {
-    cache: "no-store",
-    headers: { accept: "application/json" },
+  const response = await http.get<unknown>("/api/admin/overview", {
+    params: {
+      period: periodValues[range],
+      ...(theaterFilter !== "all" ? { theaterId: theaterFilter } : {}),
+    },
+    signal,
   });
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new Error("The overview service returned an unreadable response.");
-  }
-
-  if (!response.ok) {
-    const message =
-      isRecord(payload) && typeof payload.message === "string"
-        ? payload.message
-        : "We couldn't load the overview. Please try again.";
-    throw new Error(message);
-  }
-
-  if (!isAdminOverviewData(payload)) {
+  if (!isAdminOverviewData(response.data)) {
     throw new Error("The overview service returned incomplete information.");
   }
 
-  return payload;
+  return response.data;
 }
 
 function changeTone(
@@ -145,14 +125,12 @@ export function AdminOverview() {
   const [range, setRange] = useState<OverviewRange>("7-days");
   const [theaterFilter, setTheaterFilter] =
     useState<AdminTheaterFilter>("all");
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
   const [availableTheaters, setAvailableTheaters] = useState<
     TheaterOverview[]
   >([]);
   const query = useQuery({
     queryKey: ["admin-overview", periodValues[range], theaterFilter],
-    queryFn: () => fetchAdminOverview(range, theaterFilter),
+    queryFn: ({ signal }) => fetchAdminOverview(range, theaterFilter, signal),
     staleTime: 30_000,
     placeholderData: (previousData) => previousData,
   });
@@ -260,69 +238,8 @@ export function AdminOverview() {
     setTheaterFilter(filter);
   }
 
-  async function exportCsv() {
-    setExporting(true);
-    setExportError(null);
-
-    const searchParams = new URLSearchParams({
-      period: periodValues[range],
-    });
-    if (theaterFilter !== "all") {
-      searchParams.set("theaterId", String(theaterFilter));
-    }
-
-    try {
-      const response = await fetch(
-        `/api/admin/exports/overview.csv?${searchParams}`,
-        {
-          cache: "no-store",
-          headers: { accept: "text/csv, application/json" },
-        },
-      );
-
-      if (!response.ok) {
-        let payload: unknown;
-        try {
-          payload = await response.json();
-        } catch {
-          payload = null;
-        }
-        const message =
-          isRecord(payload) && typeof payload.message === "string"
-            ? payload.message
-            : `The overview export failed (HTTP ${response.status}). Please try again.`;
-        throw new Error(message);
-      }
-
-      const csv = await response.blob();
-      const url = URL.createObjectURL(csv);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `maqady-overview-${periodValues[range]}${
-        theaterFilter === "all" ? "" : `-theater-${theaterFilter}`
-      }.csv`;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (error) {
-      setExportError(
-        error instanceof Error
-          ? error.message
-          : "We couldn't export the overview. Please try again.",
-      );
-    } finally {
-      setExporting(false);
-    }
-  }
-
   return (
     <div className="mx-auto max-w-[1600px] space-y-5">
-      {exportError && (
-        <p role="alert" className="text-sm text-rose-200">
-          {exportError}
-        </p>
-      )}
       {query.isError && (
         <p role="alert" className="text-sm text-rose-200">
           The latest overview refresh failed. Showing the last loaded data.
@@ -342,8 +259,17 @@ export function AdminOverview() {
         theaterScope={theaterScope}
         onRangeChange={setRange}
         onTheaterChange={updateTheaterFilter}
-        onExport={() => void exportCsv()}
-        exporting={exporting}
+        exportAction={
+          <ExportMenu
+            path="exports/overview.csv"
+            params={{ theaterId: theaterFilter === "all" ? null : theaterFilter }}
+            fallbackFileName={`maqady-overview${
+              theaterFilter === "all" ? "" : `-theater-${theaterFilter}`
+            }.csv`}
+            periodNote="cinema date"
+            allTimeLabel="Last 366 days"
+          />
+        }
       />
       <AdminOverviewKpis kpis={kpis} />
       <AdminRevenueTrendPanel

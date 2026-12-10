@@ -1,10 +1,12 @@
 "use client";
 
+import type { AxiosRequestConfig } from "axios";
 import {
-  useInfiniteQuery,
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
+import { pageParams, type PageResult, type TableQueryState } from "@/components/ui/data-table";
+import { ApiError, http, toApiError } from "@/lib/http/client";
 import type { ImageAsset } from "@/lib/home/types";
 import { isAdminMoviesPage, mapAdminMovieDetails } from "./data";
 import type {
@@ -14,7 +16,8 @@ import type {
   AdminMoviePhoto,
   AdminMoviePhotoKind,
   AdminMoviePhotoUpdatePayload,
-  AdminMoviesPage,
+  AdminMovieListItem,
+  AdminMovieStatusCounts,
   AdminMovieEditorState,
   AdminMovieVideo,
   AdminMovieVideoCreatePayload,
@@ -26,52 +29,52 @@ export const adminMovieKeys = {
   list: ["admin", "movies", "list"] as const,
 };
 
-async function fetchAdminMoviesPage(
-  cursor: string | null,
-): Promise<AdminMoviesPage> {
-  const params = new URLSearchParams();
-  if (cursor) params.set("cursor", cursor);
-
-  const query = params.toString();
-  const response = await fetch(
-    query ? `/api/admin/movies?${query}` : "/api/admin/movies",
-    {
-      cache: "no-store",
-      headers: { accept: "application/json" },
-    },
-  );
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new Error("The movies service returned an unreadable response.");
-  }
-
-  if (!response.ok) {
-    const message =
-      typeof payload === "object" &&
-      payload !== null &&
-      "message" in payload &&
-      typeof payload.message === "string"
-        ? payload.message
-        : "We couldn't load movies. Please try again.";
-    throw new Error(message);
-  }
-  if (!isAdminMoviesPage(payload)) {
-    throw new Error("The movies service returned an invalid page.");
-  }
-
-  return payload;
+/** A same-origin call that resolves for every HTTP status, as `fetch` did; only a network failure throws. */
+async function sendRequest(config: AxiosRequestConfig) {
+  const response = await http.request<unknown>({
+    ...config,
+    validateStatus: () => true,
+  });
+  return {
+    ok: response.status >= 200 && response.status < 300,
+    status: response.status,
+    data: response.data,
+  };
 }
 
-export function useAdminMoviesInfinite() {
-  return useInfiniteQuery({
-    queryKey: adminMovieKeys.list,
-    queryFn: ({ pageParam }) => fetchAdminMoviesPage(pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    staleTime: 0,
+/** The parsed JSON body; throws when the body was empty or not JSON, as `Response.json()` did. */
+function jsonBody(response: { data: unknown }): unknown {
+  if (typeof response.data === "string") {
+    throw new Error("The response body is not JSON.");
+  }
+  return response.data;
+}
+
+/**
+ * One page of the admin movie list in page mode, for the movies table. `statusCounts`
+ * covers the whole catalog (it ignores the status filter).
+ */
+export async function fetchAdminMoviesTablePage(
+  state: TableQueryState,
+  signal: AbortSignal,
+): Promise<PageResult<AdminMovieListItem> & { statusCounts: AdminMovieStatusCounts }> {
+  // The API needs at least two characters to search.
+  const q = state.q.trim().length >= 2 ? state.q.trim() : "";
+  const { data } = await http.get<unknown>("/api/admin/movies", {
+    params: pageParams({ ...state, q }),
+    signal,
   });
+  if (!isAdminMoviesPage(data)) {
+    throw new ApiError("The movies service returned an invalid page.", 502);
+  }
+  return {
+    items: data.items,
+    total: data.total,
+    page: data.page ?? state.page,
+    pageSize: data.pageSize ?? state.pageSize,
+    totalPages: Math.max(1, data.totalPages ?? 1),
+    statusCounts: data.statusCounts,
+  };
 }
 
 export class AdminMovieArchiveError extends Error {
@@ -118,51 +121,25 @@ function isAdminMovieArchiveResult(
 async function archiveAdminMovies(
   movieIds: number[],
 ): Promise<AdminMovieArchiveResult> {
-  const response = await fetch("/api/admin/movies", {
-    method: "PATCH",
-    cache: "no-store",
-    credentials: "same-origin",
-    headers: {
-      accept: "application/json",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ movieIds, status: "archived" }),
-  });
-
   let result: unknown;
   try {
-    result = await response.json();
-  } catch {
-    throw new Error("The movies service returned an unreadable response.");
-  }
-
-  if (!response.ok) {
-    const body =
-      typeof result === "object" && result !== null
-        ? result
-        : null;
-    const message =
-      body && "message" in body && typeof body.message === "string"
-        ? body.message
-        : "We couldn't archive the selected movies. Please try again.";
-    const code =
-      body && "code" in body && typeof body.code === "string"
-        ? body.code
-        : undefined;
-    const details =
-      body && "details" in body &&
-      typeof body.details === "object" &&
-      body.details !== null
-        ? body.details
-        : null;
+    ({ data: result } = await http.patch<unknown>("/api/admin/movies", {
+      movieIds,
+      status: "archived",
+    }));
+  } catch (error) {
+    const apiError = toApiError(error);
     const missingIds =
-      code === "NOT_FOUND" &&
-      details &&
-      "missingIds" in details &&
-      isPositiveIdArray(details.missingIds)
-        ? details.missingIds
+      apiError.code === "NOT_FOUND" && isPositiveIdArray(apiError.details?.missingIds)
+        ? apiError.details.missingIds
         : [];
-    throw new AdminMovieArchiveError(message, code, missingIds);
+    throw new AdminMovieArchiveError(
+      apiError.status === 0 || !apiError.message
+        ? "We couldn't archive the selected movies. Please try again."
+        : apiError.message,
+      apiError.code ?? undefined,
+      missingIds,
+    );
   }
 
   if (!isAdminMovieArchiveResult(result)) {
@@ -195,34 +172,19 @@ export function useArchiveAdminMovies() {
 }
 
 async function deleteAdminMovie(movieId: number): Promise<void> {
-  const response = await fetch(
-    `/api/admin/movies/${encodeURIComponent(String(movieId))}`,
-    {
-      method: "DELETE",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: { accept: "application/json" },
-    },
-  );
-
-  let result: unknown = null;
   try {
-    result = await response.json();
-  } catch {
-    result = null;
-  }
-
-  if (!response.ok) {
-    const message =
-      typeof result === "object" &&
-      result !== null &&
-      "message" in result &&
-      typeof result.message === "string"
-        ? result.message
-        : response.status === 404
-          ? "This movie could not be found."
-          : "We couldn't delete this movie. Please try again.";
-    throw new Error(message);
+    await http.delete(`/api/admin/movies/${encodeURIComponent(String(movieId))}`);
+  } catch (error) {
+    const apiError = toApiError(error);
+    throw new ApiError(
+      apiError.status === 404 && apiError.message.startsWith("Something went wrong")
+        ? "This movie could not be found."
+        : apiError.status === 0
+          ? "We couldn't delete this movie. Please try again."
+          : apiError.message,
+      apiError.status,
+      apiError.code,
+    );
   }
 }
 
@@ -245,21 +207,16 @@ async function postAdminMovie({
   payload,
   idempotencyKey,
 }: CreateAdminMovieInput): Promise<AdminMovieCreateResult> {
-  const response = await fetch("/api/admin/movies", {
+  const response = await sendRequest({
+    url: "/api/admin/movies",
     method: "POST",
-    cache: "no-store",
-    credentials: "same-origin",
-    headers: {
-      accept: "application/json",
-      "content-type": "application/json",
-      "Idempotency-Key": idempotencyKey,
-    },
-    body: JSON.stringify(payload),
+    headers: { "Idempotency-Key": idempotencyKey },
+    data: payload,
   });
 
   let result: unknown;
   try {
-    result = await response.json();
+    result = jsonBody(response);
   } catch {
     throw new Error("The movies service returned an unreadable response.");
   }
@@ -383,24 +340,16 @@ async function patchAdminMovie({
   payload,
   idempotencyKey,
 }: UpdateAdminMovieInput): Promise<AdminMovieEditorState> {
-  const response = await fetch(
-    `/api/admin/movies/${encodeURIComponent(String(movieId))}`,
-    {
-      method: "PATCH",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: JSON.stringify(payload),
-    },
-  );
+  const response = await sendRequest({
+    url: `/api/admin/movies/${encodeURIComponent(String(movieId))}`,
+    method: "PATCH",
+    headers: { "Idempotency-Key": idempotencyKey },
+    data: payload,
+  });
 
   let result: unknown;
   try {
-    result = await response.json();
+    result = jsonBody(response);
   } catch {
     throw new Error("The movies service returned an unreadable response.");
   }
@@ -461,23 +410,16 @@ async function postAdminMoviePhoto({
   if (caption?.trim()) body.append("caption", caption.trim());
   body.append("file", file, file.name);
 
-  const response = await fetch(
-    `/api/admin/movies/${encodeURIComponent(String(movieId))}/photos`,
-    {
-      method: "POST",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: {
-        accept: "application/json",
-        "Idempotency-Key": idempotencyKey,
-      },
-      body,
-    },
-  );
+  const response = await sendRequest({
+    url: `/api/admin/movies/${encodeURIComponent(String(movieId))}/photos`,
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+    data: body,
+  });
 
   let result: unknown;
   try {
-    result = await response.json();
+    result = jsonBody(response);
   } catch {
     throw new Error("The movies service returned an unreadable response.");
   }
@@ -530,23 +472,15 @@ async function patchAdminMoviePhoto({
   photoId: number;
   payload: AdminMoviePhotoUpdatePayload;
 }): Promise<AdminMoviePhoto> {
-  const response = await fetch(
-    `/api/admin/movies/${encodeURIComponent(String(movieId))}/photos/${encodeURIComponent(String(photoId))}`,
-    {
-      method: "PATCH",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    },
-  );
+  const response = await sendRequest({
+    url: `/api/admin/movies/${encodeURIComponent(String(movieId))}/photos/${encodeURIComponent(String(photoId))}`,
+    method: "PATCH",
+    data: payload,
+  });
 
   let result: unknown;
   try {
-    result = await response.json();
+    result = jsonBody(response);
   } catch {
     throw new Error("The movies service returned an unreadable response.");
   }
@@ -590,19 +524,14 @@ export function useUpdateAdminMoviePhoto() {
 }
 
 async function deleteAdminMoviePhoto(movieId: number, photoId: number) {
-  const response = await fetch(
-    `/api/admin/movies/${encodeURIComponent(String(movieId))}/photos/${encodeURIComponent(String(photoId))}`,
-    {
-      method: "DELETE",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: { accept: "application/json" },
-    },
-  );
+  const response = await sendRequest({
+    url: `/api/admin/movies/${encodeURIComponent(String(movieId))}/photos/${encodeURIComponent(String(photoId))}`,
+    method: "DELETE",
+  });
 
   let result: unknown = null;
   try {
-    result = await response.json();
+    result = jsonBody(response);
   } catch {
     result = null;
   }
@@ -650,24 +579,16 @@ async function postAdminMovieVideo({
   idempotencyKey,
   knownVideoIds,
 }: CreateAdminMovieVideoInput): Promise<AdminMovieVideo> {
-  const response = await fetch(
-    `/api/admin/movies/${encodeURIComponent(String(movieId))}/videos`,
-    {
-      method: "POST",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: JSON.stringify(payload),
-    },
-  );
+  const response = await sendRequest({
+    url: `/api/admin/movies/${encodeURIComponent(String(movieId))}/videos`,
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+    data: payload,
+  });
 
   let result: unknown;
   try {
-    result = await response.json();
+    result = jsonBody(response);
   } catch {
     throw new Error("The movies service returned an unreadable response.");
   }
@@ -720,23 +641,15 @@ async function patchAdminMovieVideo({
   videoId: number;
   payload: AdminMovieVideoUpdatePayload;
 }): Promise<AdminMovieVideo> {
-  const response = await fetch(
-    `/api/admin/movies/${encodeURIComponent(String(movieId))}/videos/${encodeURIComponent(String(videoId))}`,
-    {
-      method: "PATCH",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    },
-  );
+  const response = await sendRequest({
+    url: `/api/admin/movies/${encodeURIComponent(String(movieId))}/videos/${encodeURIComponent(String(videoId))}`,
+    method: "PATCH",
+    data: payload,
+  });
 
   let result: unknown;
   try {
-    result = await response.json();
+    result = jsonBody(response);
   } catch {
     throw new Error("The movies service returned an unreadable response.");
   }
@@ -780,19 +693,14 @@ export function useUpdateAdminMovieVideo() {
 }
 
 async function deleteAdminMovieVideo(movieId: number, videoId: number) {
-  const response = await fetch(
-    `/api/admin/movies/${encodeURIComponent(String(movieId))}/videos/${encodeURIComponent(String(videoId))}`,
-    {
-      method: "DELETE",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: { accept: "application/json" },
-    },
-  );
+  const response = await sendRequest({
+    url: `/api/admin/movies/${encodeURIComponent(String(movieId))}/videos/${encodeURIComponent(String(videoId))}`,
+    method: "DELETE",
+  });
 
   let result: unknown = null;
   try {
-    result = await response.json();
+    result = jsonBody(response);
   } catch {
     result = null;
   }
@@ -839,20 +747,15 @@ async function putAdminMoviePoster({
   const body = new FormData();
   body.append("file", file, file.name);
 
-  const response = await fetch(
-    `/api/admin/movies/${encodeURIComponent(String(movieId))}/poster`,
-    {
-      method: "PUT",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: { accept: "application/json" },
-      body,
-    },
-  );
+  const response = await sendRequest({
+    url: `/api/admin/movies/${encodeURIComponent(String(movieId))}/poster`,
+    method: "PUT",
+    data: body,
+  });
 
   let result: unknown;
   try {
-    result = await response.json();
+    result = jsonBody(response);
   } catch {
     throw new Error("The movies service returned an unreadable response.");
   }
@@ -893,19 +796,14 @@ export function useUpdateAdminMoviePoster() {
 }
 
 async function deleteAdminMoviePoster(movieId: number) {
-  const response = await fetch(
-    `/api/admin/movies/${encodeURIComponent(String(movieId))}/poster`,
-    {
-      method: "DELETE",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: { accept: "application/json" },
-    },
-  );
+  const response = await sendRequest({
+    url: `/api/admin/movies/${encodeURIComponent(String(movieId))}/poster`,
+    method: "DELETE",
+  });
 
   let result: unknown = null;
   try {
-    result = await response.json();
+    result = jsonBody(response);
   } catch {
     result = null;
   }

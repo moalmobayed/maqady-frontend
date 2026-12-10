@@ -19,8 +19,10 @@ export type AdminPayment = {
   ledgerStatus: string;
   amount: AdminPaymentMoney;
   refundOfPaymentId: number | null;
-  refundedAmount: AdminPaymentMoney;
-  pendingRefundAmount: AdminPaymentMoney;
+  /** A charge's refunds so far; null on a refund row. */
+  refundedAmount: AdminPaymentMoney | null;
+  /** A charge's counter refunds awaiting pay-out; null on a refund row. */
+  pendingRefundAmount: AdminPaymentMoney | null;
   booking: {
     reference: string;
     channel: string;
@@ -161,6 +163,21 @@ function isMoney(value: unknown): value is AdminPaymentMoney {
   );
 }
 
+/** A signed amount: a refund row's `amount` is negative. */
+function isSignedMoney(value: unknown): value is AdminPaymentMoney {
+  return (
+    isRecord(value) &&
+    typeof value.amount === "number" &&
+    Number.isSafeInteger(value.amount) &&
+    typeof value.currency === "string" &&
+    /^[A-Z]{3}$/.test(value.currency)
+  );
+}
+
+function isNullableMoney(value: unknown): value is AdminPaymentMoney | null {
+  return value === null || isMoney(value);
+}
+
 function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
@@ -225,10 +242,10 @@ export function isAdminPayment(value: unknown): value is AdminPayment {
     isText(value.status) &&
     isNullableText(value.failureReason) &&
     isText(value.ledgerStatus) &&
-    isMoney(value.amount) &&
+    isSignedMoney(value.amount) &&
     isNullablePositiveId(value.refundOfPaymentId) &&
-    isMoney(value.refundedAmount) &&
-    isMoney(value.pendingRefundAmount) &&
+    isNullableMoney(value.refundedAmount) &&
+    isNullableMoney(value.pendingRefundAmount) &&
     isRecord(value.booking) &&
     isText(value.booking.reference) &&
     isText(value.booking.channel) &&

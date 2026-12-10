@@ -2,6 +2,7 @@
 
 import { clock12 } from "@/lib/clock";
 import { Film, X } from "@/components/ui/icons";
+import { http } from "@/lib/http/client";
 import { useEffect, useId, useRef, useState } from "react";
 import type {
   AdminShowtimeCancellationPreview,
@@ -73,15 +74,15 @@ export function AdminShowtimeDetailDrawer({
   useEffect(() => {
     if (!showtime) return;
     const controller = new AbortController();
-    fetch(
-      `/api/admin/showtimes/${encodeURIComponent(showtime.id)}/cancellation-preview`,
-      { cache: "no-store", signal: controller.signal },
-    )
-      .then(async (response) => {
-        const payload = await response.json();
-        if (!response.ok) {
+    http
+      .get(
+        `/api/admin/showtimes/${encodeURIComponent(showtime.id)}/cancellation-preview`,
+        { signal: controller.signal, validateStatus: () => true },
+      )
+      .then(({ status, data: payload }) => {
+        if (status < 200 || status >= 300) {
           throw new Error(
-            payload.message ?? "Couldn't load cancellation impact.",
+            payload?.message ?? "Couldn't load cancellation impact.",
           );
         }
         setCancellationPreviewState({
@@ -90,7 +91,7 @@ export function AdminShowtimeDetailDrawer({
         });
       })
       .catch((caught: unknown) => {
-        if (caught instanceof DOMException && caught.name === "AbortError") return;
+        if (controller.signal.aborted) return;
         setCancellationPreviewState({
           id: showtime.id,
           error:
@@ -105,14 +106,14 @@ export function AdminShowtimeDetailDrawer({
   useEffect(() => {
     if (!showtime) return;
     const controller = new AbortController();
-    fetch(`/api/admin/showtimes/${encodeURIComponent(showtime.id)}`, {
-      cache: "no-store",
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        const payload = await response.json();
-        if (!response.ok) {
-          throw new Error(payload.message ?? "Couldn't load showtime details.");
+    http
+      .get(`/api/admin/showtimes/${encodeURIComponent(showtime.id)}`, {
+        signal: controller.signal,
+        validateStatus: () => true,
+      })
+      .then(({ status, data: payload }) => {
+        if (status < 200 || status >= 300) {
+          throw new Error(payload?.message ?? "Couldn't load showtime details.");
         }
         setDetail(payload as AdminShowtimeDetail);
         setPrices({
@@ -123,7 +124,7 @@ export function AdminShowtimeDetailDrawer({
         setDetailError(null);
       })
       .catch((caught: unknown) => {
-        if (caught instanceof DOMException && caught.name === "AbortError") return;
+        if (controller.signal.aborted) return;
         setDetail(null);
         setDetailError(
           caught instanceof Error
@@ -184,20 +185,17 @@ export function AdminShowtimeDetailDrawer({
       };
     }
     try {
-      const response = await fetch(
+      const response = await http.patch(
         `/api/admin/showtimes/${encodeURIComponent(showtime.id)}`,
+        requestBody,
         {
-          method: "PATCH",
-          cache: "no-store",
-          headers: {
-            "content-type": "application/json",
-            "Idempotency-Key": priceRequestRef.current.key,
-          },
-          body: JSON.stringify(requestBody),
+          headers: { "Idempotency-Key": priceRequestRef.current.key },
+          // Every status resolves, so a 409 gets its own message below.
+          validateStatus: () => true,
         },
       );
-      const payload = await response.json();
-      if (!response.ok) {
+      const payload = response.data;
+      if (response.status < 200 || response.status >= 300) {
         if (response.status === 409) {
           throw new Error(
             detail?.hasStarted || detail?.hasEnded
@@ -205,7 +203,7 @@ export function AdminShowtimeDetailDrawer({
               : "The update conflicts with the latest showtime state. Refresh the details before trying again.",
           );
         }
-        throw new Error(payload.message ?? "Couldn't update showtime prices.");
+        throw new Error(payload?.message ?? "Couldn't update showtime prices.");
       }
       setDetail((current) =>
         current

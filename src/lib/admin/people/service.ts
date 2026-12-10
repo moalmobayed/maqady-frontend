@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { backendRequest, BackendUnreachableError, type BackendResponse } from "@/lib/http/server";
 import { ACCESS_TOKEN_COOKIE, apiUrl } from "@/lib/auth/session-tokens";
 import {
   isAdminCreditMovieOption,
@@ -14,13 +15,19 @@ import {
   type AdminPersonDeleteResult,
   type AdminPersonPhotoDeleteResult,
   type AdminPersonUpdatePayload,
-  type AdminPeoplePage,
-  type AdminPeopleRoleCountsResult,
   type AdminPeopleResult,
   type AdminPersonResult,
 } from "./types";
 
 const REQUEST_TIMEOUT_MS = 15_000;
+
+/** The parsed JSON body; throws when it is empty or not JSON, as `Response.json()` did. */
+function jsonBody(response: BackendResponse): unknown {
+  if (response.data === null || typeof response.data === "string") {
+    throw new Error("The response body is not JSON.");
+  }
+  return response.data;
+}
 const PAGE_SIZE = 20;
 
 const CREDIT_MOVIE_SEARCH_LIMIT = 20;
@@ -86,8 +93,13 @@ function creditValidationMessage(
   return undefined;
 }
 
+/**
+ * One page of the admin people list. With `pageQuery` it asks in page mode (`page`,
+ * `pageSize`, `sort`, `order`, plus `q` and `roleGroup`); otherwise it follows `cursor`.
+ */
 export async function getAdminPeople(
   cursor?: string,
+  pageQuery?: Record<string, string>,
 ): Promise<AdminPeopleResult> {
   const accessToken = (await cookies()).get(ACCESS_TOKEN_COOKIE)?.value;
   if (!accessToken) {
@@ -98,29 +110,21 @@ export async function getAdminPeople(
     };
   }
 
-  const endpoint = apiUrl("admin/people");
-  if (!endpoint) {
-    return {
-      ok: false,
-      status: 500,
-      message: "The people service is not configured correctly.",
-    };
-  }
-
-  endpoint.searchParams.set("limit", String(PAGE_SIZE));
-  if (cursor) endpoint.searchParams.set("cursor", cursor);
-
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    response = await backendRequest("admin/people", {
+      accessToken,
+      params: pageQuery ?? { limit: PAGE_SIZE, cursor },
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return {
+        ok: false,
+        status: 500,
+        message: "The people service is not configured correctly.",
+      };
+    }
     console.error("Admin people request failed:", error);
     return {
       ok: false,
@@ -132,21 +136,24 @@ export async function getAdminPeople(
   if (!response.ok) {
     console.error("Admin people API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
+    const apiMessage = backendError(response.data).message;
     return {
       ok: false,
       status: response.status >= 500 ? 502 : response.status,
       message:
         response.status === 401 || response.status === 403
           ? "Your staff session is not authorized to view people."
-          : "The people service couldn't load this page. Please try again.",
+          : response.status === 400 && apiMessage
+            ? apiMessage
+            : "The people service couldn't load this page. Please try again.",
     };
   }
 
   let payload: unknown;
   try {
-    payload = await response.json();
+    payload = jsonBody(response);
   } catch (error) {
     console.error("Admin people API returned invalid JSON:", error);
     return {
@@ -190,19 +197,16 @@ export async function createAdminPerson(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "POST",
-      cache: "no-store",
+      accessToken,
       headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
         "Idempotency-Key": idempotencyKey,
       },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      data: payload,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin person creation request failed:", error);
@@ -215,7 +219,7 @@ export async function createAdminPerson(
 
   let responseBody: unknown;
   try {
-    responseBody = await response.json();
+    responseBody = jsonBody(response);
   } catch (error) {
     console.error("Admin person creation API returned invalid JSON:", error);
     return {
@@ -228,7 +232,7 @@ export async function createAdminPerson(
   if (!response.ok) {
     console.error("Admin person creation API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     const message =
       isRecord(responseBody) && typeof responseBody.message === "string"
@@ -278,19 +282,16 @@ export async function updateAdminPerson(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "PATCH",
-      cache: "no-store",
+      accessToken,
       headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
         "Idempotency-Key": idempotencyKey,
       },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      data: payload,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin person update request failed:", error);
@@ -303,7 +304,7 @@ export async function updateAdminPerson(
 
   let responseBody: unknown;
   try {
-    responseBody = await response.json();
+    responseBody = jsonBody(response);
   } catch (error) {
     console.error("Admin person update API returned invalid JSON:", error);
     return {
@@ -316,7 +317,7 @@ export async function updateAdminPerson(
   if (!response.ok) {
     console.error("Admin person update API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     const message =
       isRecord(responseBody) && typeof responseBody.message === "string"
@@ -369,18 +370,16 @@ export async function uploadAdminPersonPhoto(
   const body = new FormData();
   body.append("file", file, file.name);
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "PUT",
-      cache: "no-store",
+      accessToken,
       headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
         "Idempotency-Key": idempotencyKey,
       },
-      body,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      data: body,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin person photo upload request failed:", error);
@@ -393,7 +392,7 @@ export async function uploadAdminPersonPhoto(
 
   let responseBody: unknown;
   try {
-    responseBody = await response.json();
+    responseBody = jsonBody(response);
   } catch (error) {
     console.error("Admin person photo API returned invalid JSON:", error);
     return {
@@ -406,7 +405,7 @@ export async function uploadAdminPersonPhoto(
   if (!response.ok) {
     console.error("Admin person photo API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     const bodyRecord = isRecord(responseBody) ? responseBody : null;
     const errorRecord =
@@ -469,17 +468,15 @@ export async function deleteAdminPersonPhoto(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "DELETE",
-      cache: "no-store",
+      accessToken,
       headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
         "Idempotency-Key": idempotencyKey,
       },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin person photo deletion request failed:", error);
@@ -495,7 +492,7 @@ export async function deleteAdminPersonPhoto(
       "Admin person photo deletion API returned an unsuccessful response:",
       {
         status: response.status,
-        requestId: response.headers.get("x-request-id"),
+        requestId: response.headers["x-request-id"],
       },
     );
     let message =
@@ -503,7 +500,7 @@ export async function deleteAdminPersonPhoto(
         ? "Your staff session is not authorized to delete this photo."
         : "The people service couldn't delete this photo. Please try again.";
     try {
-      const responseBody: unknown = await response.json();
+      const responseBody: unknown = jsonBody(response);
       if (isRecord(responseBody) && typeof responseBody.message === "string") {
         message = responseBody.message;
       }
@@ -546,17 +543,15 @@ export async function deleteAdminPerson(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "DELETE",
-      cache: "no-store",
+      accessToken,
       headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
         "Idempotency-Key": idempotencyKey,
       },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin person deletion request failed:", error);
@@ -570,14 +565,14 @@ export async function deleteAdminPerson(
   if (!response.ok) {
     console.error("Admin person deletion API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     let message =
       response.status === 401 || response.status === 403
         ? "Your staff session is not authorized to delete this person."
         : "The people service couldn't delete this person. Please try again.";
     try {
-      const responseBody: unknown = await response.json();
+      const responseBody: unknown = jsonBody(response);
       if (isRecord(responseBody) && typeof responseBody.message === "string") {
         message = responseBody.message;
       }
@@ -614,15 +609,11 @@ export async function getAdminPersonById(id: number): Promise<AdminPersonResult>
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    response = await backendRequest(endpoint.toString(), {
+      accessToken,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin person request failed:", error);
@@ -636,7 +627,7 @@ export async function getAdminPersonById(id: number): Promise<AdminPersonResult>
   if (!response.ok) {
     console.error("Admin person API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     return {
       ok: false,
@@ -652,7 +643,7 @@ export async function getAdminPersonById(id: number): Promise<AdminPersonResult>
 
   let payload: unknown;
   try {
-    payload = await response.json();
+    payload = jsonBody(response);
   } catch (error) {
     console.error("Admin person API returned invalid JSON:", error);
     return {
@@ -708,51 +699,6 @@ export async function getAdminPersonBySlug(
   };
 }
 
-export async function getAdminPeopleRoleCounts(
-  firstPage: AdminPeoplePage,
-): Promise<AdminPeopleRoleCountsResult> {
-  const counts = {
-    all: firstPage.total,
-    actor: 0,
-    director: 0,
-    writer: 0,
-    crew: 0,
-  };
-  const personIds = new Set<number>();
-  const cursors = new Set<string>();
-  let page: AdminPeoplePage | null = firstPage;
-
-  while (page) {
-    for (const person of page.items) {
-      if (personIds.has(person.id)) continue;
-      personIds.add(person.id);
-
-      if (person.roles.includes("actor")) counts.actor += 1;
-      if (person.roles.includes("director")) counts.director += 1;
-      if (person.roles.includes("writer")) counts.writer += 1;
-      if (person.roles.some((role) => role !== "actor")) counts.crew += 1;
-    }
-
-    const cursor = page.nextCursor;
-    if (!cursor) break;
-    if (cursor && cursors.has(cursor)) {
-      console.error("Admin people count pagination returned a repeated cursor.");
-      return {
-        ok: false,
-        status: 502,
-        message: "The people service returned an invalid page sequence.",
-      };
-    }
-    cursors.add(cursor);
-
-    const result = await getAdminPeople(cursor);
-    if (!result.ok) return result;
-    page = result.data;
-  }
-
-  return { ok: true, data: counts };
-}
-
 export async function replaceAdminPersonCredits(
   id: number,
   payload: AdminPersonCreditsPayload,
@@ -776,19 +722,16 @@ export async function replaceAdminPersonCredits(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "PUT",
-      cache: "no-store",
+      accessToken,
       headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
         "Idempotency-Key": idempotencyKey,
       },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      data: payload,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin person credits request failed:", error);
@@ -801,7 +744,7 @@ export async function replaceAdminPersonCredits(
 
   let responseBody: unknown;
   try {
-    responseBody = await response.json();
+    responseBody = jsonBody(response);
   } catch (error) {
     console.error("Admin person credits API returned invalid JSON:", error);
     return {
@@ -814,7 +757,7 @@ export async function replaceAdminPersonCredits(
   if (!response.ok) {
     console.error("Admin person credits API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     const { code, message } = backendError(responseBody);
     return {
@@ -868,15 +811,11 @@ export async function searchAdminCreditMovies(
   endpoint.searchParams.set("q", query);
   endpoint.searchParams.set("limit", String(CREDIT_MOVIE_SEARCH_LIMIT));
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    response = await backendRequest(endpoint.toString(), {
+      accessToken,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin credit movie search request failed:", error);
@@ -889,7 +828,7 @@ export async function searchAdminCreditMovies(
 
   let payload: unknown;
   try {
-    payload = await response.json();
+    payload = jsonBody(response);
   } catch (error) {
     console.error("Admin credit movie search returned invalid JSON:", error);
     return {
@@ -902,7 +841,7 @@ export async function searchAdminCreditMovies(
   if (!response.ok) {
     console.error("Admin credit movie search returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     return {
       ok: false,

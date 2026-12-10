@@ -3,7 +3,7 @@
 import { AlertCircle, LoaderCircle, RotateCw, X } from "@/components/ui/icons";
 import { useEffect, useId, useRef } from "react";
 import { useAdminMessageDetail } from "@/lib/admin/message-log/queries";
-import type { AdminMessageLogEntry } from "@/lib/admin/message-log/types";
+import { messageTitle, type AdminMessageLogEntry } from "@/lib/admin/message-log/types";
 
 const statusStyles = {
   sent: "bg-emerald-400/[0.12] text-emerald-300",
@@ -76,7 +76,7 @@ export function AdminMessageDetailDrawer({
                 id={titleId}
                 className="font-admin-display text-2xl font-semibold uppercase leading-tight tracking-wide text-stone-100"
               >
-                {detail?.subject ?? message.subject}
+                {messageTitle(detail ?? message)}
               </h2>
               <span
                 className={`mt-3 inline-flex px-2 py-1 text-[10px] font-medium ${statusStyles[detail?.status ?? message.status]}`}

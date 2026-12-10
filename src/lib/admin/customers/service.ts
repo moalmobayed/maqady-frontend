@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { ACCESS_TOKEN_COOKIE, apiUrl } from "@/lib/auth/session-tokens";
+import { ACCESS_TOKEN_COOKIE } from "@/lib/auth/session-tokens";
+import { backendRequest, BackendUnreachableError, type BackendResponse } from "@/lib/http/server";
 import {
   isAdminCustomer,
   isAdminCustomerDeletion,
@@ -19,15 +20,55 @@ import {
 const REQUEST_TIMEOUT_MS = 15_000;
 const CSV_EXPORT_TIMEOUT_MS = 30_000;
 
+/** The query parameters the customers list and its export accept, passed on as given. */
+export const ADMIN_CUSTOMER_LIST_PARAMS = [
+  "page",
+  "pageSize",
+  "sort",
+  "order",
+  "q",
+  "status",
+  "dateFrom",
+  "dateTo",
+] as const;
+
+/** The list's filters without the paging: what the CSV export takes. */
+export const ADMIN_CUSTOMER_EXPORT_PARAMS = ADMIN_CUSTOMER_LIST_PARAMS.filter(
+  (name) => !["page", "pageSize", "sort", "order"].includes(name),
+);
+
 export type AdminCustomerCsvExportResult =
-  | { ok: true; body: ReadableStream<Uint8Array>; contentType: string }
+  | { ok: true; body: ArrayBuffer; contentType: string }
   | { ok: false; status: number; message: string };
 
+type ResourceRequest = {
+  method?: "GET" | "PATCH" | "POST" | "DELETE";
+  data?: unknown;
+  headers?: Record<string, string>;
+  params?: URLSearchParams;
+};
+
+/** The API's own message from either error shape (`{ message }` or `{ error: { message } }`). */
+function apiMessageOf(payload: unknown): string | undefined {
+  if (typeof payload !== "object" || payload === null) return undefined;
+  if ("message" in payload && typeof payload.message === "string") return payload.message;
+  if (
+    "error" in payload &&
+    typeof payload.error === "object" &&
+    payload.error !== null &&
+    "message" in payload.error &&
+    typeof payload.error.message === "string"
+  ) {
+    return payload.error.message;
+  }
+  return undefined;
+}
+
 async function getAdminCustomerResource<T>(
-  endpoint: URL | null,
+  path: string,
   isValid: (value: unknown) => value is T,
   label: string,
-  init?: RequestInit,
+  init: ResourceRequest = {},
 ): Promise<AdminCustomerApiResult<T>> {
   const accessToken = (await cookies()).get(ACCESS_TOKEN_COOKIE)?.value;
   if (!accessToken) {
@@ -38,26 +79,24 @@ async function getAdminCustomerResource<T>(
     };
   }
 
-  if (!endpoint) {
-    return {
-      ok: false,
-      status: 500,
-      message: "The customer service is not configured correctly.",
-    };
-  }
-
-  let response: Response;
+  let response: BackendResponse<unknown>;
   try {
-    const headers = new Headers(init?.headers);
-    headers.set("accept", "application/json");
-    headers.set("authorization", `Bearer ${accessToken}`);
-    response = await fetch(endpoint, {
-      ...init,
-      cache: "no-store",
-      headers,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    response = await backendRequest<unknown>(path, {
+      method: init.method ?? "GET",
+      accessToken,
+      params: init.params,
+      data: init.data,
+      headers: init.headers,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return {
+        ok: false,
+        status: 500,
+        message: "The customer service is not configured correctly.",
+      };
+    }
     console.error(`Admin customer ${label} request failed:`, error);
     return {
       ok: false,
@@ -72,32 +111,9 @@ async function getAdminCustomerResource<T>(
     const isPasswordReset = label.startsWith("password reset");
     console.error(`Admin customer ${label} API returned an unsuccessful response:`, {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
-    let apiMessage: string | undefined;
-    try {
-      const errorPayload: unknown = await response.json();
-      if (
-        typeof errorPayload === "object" &&
-        errorPayload !== null &&
-        "message" in errorPayload &&
-        typeof errorPayload.message === "string"
-      ) {
-        apiMessage = errorPayload.message;
-      } else if (
-        typeof errorPayload === "object" &&
-        errorPayload !== null &&
-        "error" in errorPayload &&
-        typeof errorPayload.error === "object" &&
-        errorPayload.error !== null &&
-        "message" in errorPayload.error &&
-        typeof errorPayload.error.message === "string"
-      ) {
-        apiMessage = errorPayload.error.message;
-      }
-    } catch (error) {
-      console.error(`Admin customer ${label} API returned invalid error JSON:`, error);
-    }
+    const apiMessage = apiMessageOf(response.data);
 
     return {
       ok: false,
@@ -116,11 +132,9 @@ async function getAdminCustomerResource<T>(
     };
   }
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    console.error(`Admin customer ${label} API returned invalid JSON:`, error);
+  const payload = response.data;
+  if (typeof payload === "string") {
+    console.error(`Admin customer ${label} API returned invalid JSON.`);
     return {
       ok: false,
       status: 502,
@@ -140,17 +154,11 @@ async function getAdminCustomerResource<T>(
   return { ok: true, data: payload };
 }
 
+/** One page of customers; `params` are the list's page, sort and filter parameters. */
 export async function getAdminCustomers(
-  cursor?: string,
+  params: URLSearchParams,
 ): Promise<AdminCustomerApiResult<AdminCustomersPage>> {
-  const endpoint = apiUrl("admin/customers");
-  if (cursor && endpoint) endpoint.searchParams.set("cursor", cursor);
-
-  return getAdminCustomerResource(
-    endpoint,
-    isAdminCustomersPage,
-    "list",
-  );
+  return getAdminCustomerResource("admin/customers", isAdminCustomersPage, "list", { params });
 }
 
 export async function getAdminCustomerById(
@@ -165,7 +173,7 @@ export async function getAdminCustomerById(
   }
 
   return getAdminCustomerResource(
-    apiUrl(`admin/customers/${id}`),
+    `admin/customers/${id}`,
     isAdminCustomerDetail,
     `detail ${id}`,
   );
@@ -184,14 +192,10 @@ export async function updateAdminCustomer(
   }
 
   return getAdminCustomerResource(
-    apiUrl(`admin/customers/${id}`),
+    `admin/customers/${id}`,
     isAdminCustomer,
     `update ${id}`,
-    {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    },
+    { method: "PATCH", data: payload },
   );
 }
 
@@ -208,13 +212,10 @@ export async function deleteAdminCustomer(
   }
 
   return getAdminCustomerResource(
-    apiUrl(`admin/customers/${id}`),
+    `admin/customers/${id}`,
     isAdminCustomerDeletion,
     `delete ${id}`,
-    {
-      method: "DELETE",
-      headers: { "Idempotency-Key": idempotencyKey },
-    },
+    { method: "DELETE", headers: { "Idempotency-Key": idempotencyKey } },
   );
 }
 
@@ -231,17 +232,17 @@ export async function requestAdminCustomerPasswordReset(
   }
 
   return getAdminCustomerResource(
-    apiUrl(`admin/customers/${id}/password-reset-requests`),
+    `admin/customers/${id}/password-reset-requests`,
     isAdminCustomerPasswordResetRequest,
     `password reset ${id}`,
-    {
-      method: "POST",
-      headers: { "Idempotency-Key": idempotencyKey },
-    },
+    { method: "POST", headers: { "Idempotency-Key": idempotencyKey } },
   );
 }
 
-export async function exportAdminCustomersCsv(): Promise<AdminCustomerCsvExportResult> {
+/** The customers CSV; `params` are the list's filters (`dateFrom` / `dateTo` = sign-up date). */
+export async function exportAdminCustomersCsv(
+  params: URLSearchParams,
+): Promise<AdminCustomerCsvExportResult> {
   const accessToken = (await cookies()).get(ACCESS_TOKEN_COOKIE)?.value;
   if (!accessToken) {
     return {
@@ -251,26 +252,23 @@ export async function exportAdminCustomersCsv(): Promise<AdminCustomerCsvExportR
     };
   }
 
-  const endpoint = apiUrl("admin/exports/customers.csv");
-  if (!endpoint) {
-    return {
-      ok: false,
-      status: 500,
-      message: "The customer export service is not configured correctly.",
-    };
-  }
-
-  let response: Response;
+  let response: BackendResponse<ArrayBuffer | null>;
   try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: {
-        accept: "text/csv",
-        authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(CSV_EXPORT_TIMEOUT_MS),
+    response = await backendRequest<ArrayBuffer | null>("admin/exports/customers.csv", {
+      accessToken,
+      params,
+      headers: { accept: "text/csv" },
+      responseType: "arraybuffer",
+      timeoutMs: CSV_EXPORT_TIMEOUT_MS,
     });
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return {
+        ok: false,
+        status: 500,
+        message: "The customer export service is not configured correctly.",
+      };
+    }
     console.error("Admin customer CSV export request failed:", error);
     return {
       ok: false,
@@ -280,38 +278,33 @@ export async function exportAdminCustomersCsv(): Promise<AdminCustomerCsvExportR
   }
 
   if (!response.ok) {
-    let payload: unknown;
+    let payload: unknown = null;
     try {
-      payload = await response.json();
+      payload = response.data ? JSON.parse(new TextDecoder().decode(response.data)) : null;
     } catch {
       payload = null;
     }
 
     console.error("Admin customer CSV export failed:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
-    const message =
-      typeof payload === "object" &&
-      payload !== null &&
-      "message" in payload &&
-      typeof payload.message === "string"
-        ? payload.message
-        : response.status === 401 || response.status === 403
-          ? "Your staff session is not authorized to export customers."
-          : `The customer export failed (HTTP ${response.status}). Please try again.`;
     return {
       ok: false,
       status: response.status >= 500 ? 502 : response.status,
-      message,
+      message:
+        apiMessageOf(payload) ??
+        (response.status === 401 || response.status === 403
+          ? "Your staff session is not authorized to export customers."
+          : `The customer export failed (HTTP ${response.status}). Please try again.`),
     };
   }
 
-  const contentType = response.headers.get("content-type") ?? "";
-  if (!contentType.toLowerCase().includes("csv") || !response.body) {
+  const contentType = response.headers["content-type"];
+  if (typeof contentType !== "string" || !contentType.toLowerCase().includes("csv") || !response.data) {
     console.error("Admin customer export returned a non-CSV response:", {
       contentType,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     return {
       ok: false,
@@ -320,5 +313,5 @@ export async function exportAdminCustomersCsv(): Promise<AdminCustomerCsvExportR
     };
   }
 
-  return { ok: true, body: response.body, contentType };
+  return { ok: true, body: response.data, contentType };
 }

@@ -120,11 +120,11 @@ export function AdminPaymentDetailDrawer({
               />
               <DetailRow
                 label="Refunded"
-                value={formatPaymentAmount(payment.refundedAmount)}
+                value={payment.refundedAmount ? formatPaymentAmount(payment.refundedAmount) : "—"}
               />
               <DetailRow
                 label="Pending refund"
-                value={formatPaymentAmount(payment.pendingRefundAmount)}
+                value={payment.pendingRefundAmount ? formatPaymentAmount(payment.pendingRefundAmount) : "—"}
               />
               <DetailRow
                 label="Receipt reference"

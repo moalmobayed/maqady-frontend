@@ -21,6 +21,9 @@ export function toAdminStaffPage(page: AdminStaffPage): AdminStaffPage {
     items: page.items.map(toAdminStaffRecord),
     nextCursor: page.nextCursor,
     total: page.total,
+    page: page.page,
+    pageSize: page.pageSize,
+    totalPages: page.totalPages,
   };
 }
 

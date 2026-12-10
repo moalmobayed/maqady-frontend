@@ -1,4 +1,4 @@
-import { Download } from "@/components/ui/icons";
+import type { ReactNode } from "react";
 import { overviewRangeOptions } from "@/components/admin/overview-formatters";
 import type {
   AdminTheaterFilter,
@@ -15,8 +15,8 @@ type AdminOverviewHeaderProps = {
   theaterScope: string;
   onRangeChange: (range: OverviewRange) => void;
   onTheaterChange: (filter: AdminTheaterFilter) => void;
-  onExport: () => void;
-  exporting: boolean;
+  /** The export control (an ExportMenu) shown beside the timeframe. */
+  exportAction: ReactNode;
 };
 
 export function AdminOverviewHeader({
@@ -26,8 +26,7 @@ export function AdminOverviewHeader({
   theaterScope,
   onRangeChange,
   onTheaterChange,
-  onExport,
-  exporting,
+  exportAction,
 }: AdminOverviewHeaderProps) {
   const theaterOptions: { value: AdminTheaterFilter; name: string }[] = [
     { value: "all", name: "All" },
@@ -69,16 +68,7 @@ export function AdminOverviewHeader({
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={onExport}
-            disabled={exporting}
-            aria-busy={exporting}
-            className="inline-flex min-h-10 items-center gap-2 border border-white/[0.13] bg-[#151311] px-3 text-[13px] font-medium text-stone-100 transition hover:border-orange-500/60 hover:bg-orange-500/[0.08] disabled:cursor-wait disabled:opacity-60"
-          >
-            <Download aria-hidden="true" className="size-4" />
-            {exporting ? "Exporting CSV..." : "Export CSV"}
-          </button>
+          {exportAction}
         </div>
       </div>
 

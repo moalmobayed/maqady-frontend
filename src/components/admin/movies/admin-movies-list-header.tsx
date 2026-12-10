@@ -1,7 +1,7 @@
 import { Plus } from "@/components/ui/icons";
 import Link from "next/link";
 
-export function AdminMoviesListHeader({ total }: { total: number }) {
+export function AdminMoviesListHeader({ total }: { total: number | null }) {
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
@@ -12,7 +12,7 @@ export function AdminMoviesListHeader({ total }: { total: number }) {
           Movies
         </h1>
         <p className="mt-2 text-sm text-stone-400">
-          {total} titles in the catalog
+          {total === null ? "Loading catalog…" : `${total} titles in the catalog`}
         </p>
       </div>
       <Link

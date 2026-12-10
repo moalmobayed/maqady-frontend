@@ -1,10 +1,12 @@
 "use client";
 
 import {
-  useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { pageParams, type PageResult, type TableQueryState } from "@/components/ui/data-table";
+import { ApiError, http } from "@/lib/http/client";
 import {
   isAdminStaff,
   isAdminStaffInvitation,
@@ -12,71 +14,30 @@ import {
   type AdminStaff,
   type AdminStaffCreatePayload,
   type AdminStaffInvitation,
-  type AdminStaffPage,
   type AdminStaffUpdatePayload,
 } from "./types";
 
 export const adminStaffKeys = {
   list: ["admin", "staff", "list"] as const,
+  options: ["admin", "staff", "options"] as const,
 };
 
-function getErrorMessage(value: unknown, fallback: string) {
-  return typeof value === "object" &&
-    value !== null &&
-    "message" in value &&
-    typeof value.message === "string"
-    ? value.message
-    : fallback;
-}
-
-async function requestAdminStaff<T>(
-  path: string,
-  isValid: (value: unknown) => value is T,
-  init?: RequestInit,
-): Promise<T> {
-  const headers = new Headers(init?.headers);
-  headers.set("accept", "application/json");
-
-  const response = await fetch(path, {
-    ...init,
-    cache: "no-store",
-    headers,
-  });
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    console.error("Admin staff response returned invalid JSON:", error);
-    throw new Error("The staff service returned an unreadable response.");
-  }
-
-  if (!response.ok) {
-    throw new Error(
-      getErrorMessage(
-        payload,
-        "The staff service couldn't complete this request. Please try again.",
-      ),
-    );
-  }
+/** Checks a staff answer against its contract; errors are ApiErrors from `http`. */
+function expect<T>(payload: unknown, isValid: (value: unknown) => value is T): T {
   if (!isValid(payload)) {
     console.error("Admin staff response did not match its contract.");
-    throw new Error("The staff service returned incomplete information.");
+    throw new ApiError("The staff service returned incomplete information.", 502);
   }
-
   return payload;
 }
 
-async function fetchAdminStaffPage(
-  cursor: string | null,
+/** One page of the staff directory for the table's page, sort and filters. */
+export async function fetchAdminStaffPage(
+  state: TableQueryState,
   signal?: AbortSignal,
-): Promise<AdminStaffPage> {
-  const params = new URLSearchParams();
-  if (cursor) params.set("cursor", cursor);
-  const query = params.toString();
-  const path = query ? `/api/admin/staff?${query}` : "/api/admin/staff";
-
-  return requestAdminStaff(path, isAdminStaffPage, { signal });
+): Promise<PageResult<AdminStaff>> {
+  const response = await http.get<unknown>("/api/admin/staff", { params: pageParams(state), signal });
+  return expect(response.data, isAdminStaffPage);
 }
 
 async function createAdminStaff(
@@ -85,18 +46,10 @@ async function createAdminStaff(
     idempotencyKey: string;
   },
 ): Promise<AdminStaff> {
-  return requestAdminStaff(
-    "/api/admin/staff",
-    isAdminStaff,
-    {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "Idempotency-Key": variables.idempotencyKey,
-      },
-      body: JSON.stringify(variables.payload),
-    },
-  );
+  const response = await http.post<unknown>("/api/admin/staff", variables.payload, {
+    headers: { "Idempotency-Key": variables.idempotencyKey },
+  });
+  return expect(response.data, isAdminStaff);
 }
 
 async function updateAdminStaff({
@@ -106,61 +59,60 @@ async function updateAdminStaff({
   id: number;
   payload: AdminStaffUpdatePayload;
 }): Promise<AdminStaff> {
-  return requestAdminStaff(
-    `/api/admin/staff/${id}`,
-    isAdminStaff,
-    {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    },
-  );
+  const response = await http.patch<unknown>(`/api/admin/staff/${id}`, payload);
+  return expect(response.data, isAdminStaff);
 }
 
 async function resendAdminStaffInvitation(
   id: number,
 ): Promise<AdminStaffInvitation> {
-  return requestAdminStaff(
-    `/api/admin/staff/${id}/invitations`,
-    isAdminStaffInvitation,
-    { method: "POST" },
-  );
+  const response = await http.post<unknown>(`/api/admin/staff/${id}/invitations`);
+  return expect(response.data, isAdminStaffInvitation);
 }
 
-export function useAdminStaffInfinite() {
-  return useInfiniteQuery({
-    queryKey: adminStaffKeys.list,
-    queryFn: ({ pageParam, signal }) =>
-      fetchAdminStaffPage(pageParam, signal),
-    initialPageParam: null as string | null,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    staleTime: 0,
+/** Every staff member by name (first 100), for "filter by staff member" selects. */
+export function useAdminStaffOptions() {
+  return useQuery({
+    queryKey: adminStaffKeys.options,
+    queryFn: ({ signal }) =>
+      fetchAdminStaffPage(
+        { page: 1, pageSize: 100, sort: "name", order: "asc", q: "", filters: {} },
+        signal,
+      ),
+    select: (page) => page.items.map((member) => ({ value: String(member.id), label: member.fullName })),
+    staleTime: 5 * 60_000,
   });
 }
 
-export function useCreateAdminStaff() {
+function useInvalidateStaff() {
   const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: adminStaffKeys.list }),
+      queryClient.invalidateQueries({ queryKey: adminStaffKeys.options }),
+    ]);
+}
+
+export function useCreateAdminStaff() {
+  const invalidate = useInvalidateStaff();
   return useMutation({
     mutationFn: createAdminStaff,
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: adminStaffKeys.list }),
+    onSuccess: invalidate,
   });
 }
 
 export function useUpdateAdminStaff() {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateStaff();
   return useMutation({
     mutationFn: updateAdminStaff,
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: adminStaffKeys.list }),
+    onSuccess: invalidate,
   });
 }
 
 export function useResendAdminStaffInvitation() {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateStaff();
   return useMutation({
     mutationFn: resendAdminStaffInvitation,
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: adminStaffKeys.list }),
+    onSuccess: invalidate,
   });
 }

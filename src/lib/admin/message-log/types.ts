@@ -12,7 +12,8 @@ export type AdminMessageLogEntry = {
   channel: AdminMessageChannel;
   template: string;
   recipient: string;
-  subject: string;
+  /** Emails have one; SMS messages have none (null). */
+  subject: string | null;
   status: AdminMessageStatus;
   attempts: number;
   lastErrorCode: string | null;
@@ -26,6 +27,9 @@ export type AdminMessageLogPage = {
   items: AdminMessageLogEntry[];
   nextCursor: string | null;
   total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
 };
 
 export type AdminMessageDetail = AdminMessageLogEntry & {
@@ -90,7 +94,7 @@ function hasAdminMessageLogEntryShape(
     isAdminMessageChannel(value.channel) &&
     typeof value.template === "string" &&
     typeof value.recipient === "string" &&
-    typeof value.subject === "string" &&
+    (value.subject === null || typeof value.subject === "string") &&
     isAdminMessageStatus(value.status) &&
     typeof value.attempts === "number" &&
     Number.isSafeInteger(value.attempts) &&
@@ -120,9 +124,10 @@ export function isAdminMessageLogPage(
     (value.nextCursor === null ||
       (typeof value.nextCursor === "string" &&
         Boolean(value.nextCursor.trim()))) &&
-    typeof value.total === "number" &&
-    Number.isSafeInteger(value.total) &&
-    value.total >= 0
+    [value.total, value.page, value.pageSize, value.totalPages].every(
+      (count) =>
+        typeof count === "number" && Number.isSafeInteger(count) && count >= 0,
+    )
   );
 }
 
@@ -135,4 +140,15 @@ export function isAdminMessageDetail(
     typeof value.bodyText === "string" &&
     isValidDate(value.updatedAt)
   );
+}
+
+/** What to call a message in the log: its subject, or for an SMS its template. */
+export function messageTitle(message: Pick<AdminMessageLogEntry, "subject" | "template" | "channel">): string {
+  if (message.subject?.trim()) return message.subject;
+  const template = message.template
+    .split(/[._\s-]+/)
+    .filter(Boolean)
+    .join(" ");
+  const label = template ? template.charAt(0).toUpperCase() + template.slice(1) : "Message";
+  return message.channel === "sms" ? `SMS · ${label}` : label;
 }

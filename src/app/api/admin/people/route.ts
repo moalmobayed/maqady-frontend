@@ -11,6 +11,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Page-mode and filter params passed on to `GET /admin/people`. */
+const PAGE_QUERY_KEYS = ["page", "pageSize", "sort", "order", "q", "roleGroup"] as const;
+
 export async function GET(request: Request) {
   const searchParams = new URL(request.url).searchParams;
   const cursors = searchParams.getAll("cursor");
@@ -21,7 +24,22 @@ export async function GET(request: Request) {
     );
   }
 
-  const result = await getAdminPeople(cursors[0]);
+  let pageQuery: Record<string, string> | undefined;
+  if (searchParams.has("page")) {
+    if (cursors.length > 0) {
+      return Response.json(
+        { message: "Ask for a page number or a cursor, not both." },
+        { status: 400 },
+      );
+    }
+    pageQuery = {};
+    for (const key of PAGE_QUERY_KEYS) {
+      const value = searchParams.get(key)?.trim();
+      if (value) pageQuery[key] = value;
+    }
+  }
+
+  const result = await getAdminPeople(cursors[0], pageQuery);
   if (!result.ok) {
     return Response.json(
       { message: result.message },

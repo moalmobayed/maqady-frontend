@@ -9,6 +9,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Page-mode and filter params passed on to `GET /admin/movies`. */
+const PAGE_QUERY_KEYS = ["page", "pageSize", "sort", "order", "q", "status"] as const;
+
 export async function GET(request: Request) {
   const searchParams = new URL(request.url).searchParams;
   const cursors = searchParams.getAll("cursor");
@@ -19,7 +22,22 @@ export async function GET(request: Request) {
     );
   }
 
-  const result = await getAdminMovies(cursors[0]);
+  let pageQuery: Record<string, string> | undefined;
+  if (searchParams.has("page")) {
+    if (cursors.length > 0) {
+      return Response.json(
+        { message: "Ask for a page number or a cursor, not both." },
+        { status: 400 },
+      );
+    }
+    pageQuery = {};
+    for (const key of PAGE_QUERY_KEYS) {
+      const value = searchParams.get(key)?.trim();
+      if (value) pageQuery[key] = value;
+    }
+  }
+
+  const result = await getAdminMovies(cursors[0], pageQuery);
   if (!result.ok) {
     return Response.json(
       { message: result.message },
@@ -116,10 +134,11 @@ export async function PATCH(request: Request) {
     return Response.json(
       {
         message: result.message,
-        ...(result.code ? { code: result.code } : {}),
-        ...(result.missingIds
-          ? { details: { missingIds: result.missingIds } }
-          : {}),
+        error: {
+          code: result.code ?? null,
+          message: result.message,
+          details: result.missingIds ? { missingIds: result.missingIds } : null,
+        },
       },
       {
         status: result.status,

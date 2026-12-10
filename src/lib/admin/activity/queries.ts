@@ -1,67 +1,33 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { pageParams, type PageResult, type TableQueryState } from "@/components/ui/data-table";
+import { ApiError, http } from "@/lib/http/client";
+import { cinemaDateRange } from "@/lib/admin/list-query";
 import {
   parseAdminActivityPage,
-  type AdminActivityPage,
+  type AdminActivityEntry,
 } from "./types";
 
 export const adminActivityKeys = {
   list: ["admin", "activity"] as const,
 };
 
-async function fetchAdminActivityPage(
-  cursor: string | null,
+/** One page of the activity log for the table's page, sort and filters. */
+export async function fetchAdminActivityPage(
+  state: TableQueryState,
   signal?: AbortSignal,
-): Promise<AdminActivityPage> {
-  const params = new URLSearchParams();
-  if (cursor) params.set("cursor", cursor);
+): Promise<PageResult<AdminActivityEntry>> {
+  const { period, ...filters } = state.filters;
+  const response = await http.get<unknown>("/api/admin/activity", {
+    params: pageParams({ ...state, filters }, cinemaDateRange(period)),
+    signal,
+  });
 
-  const query = params.toString();
-  const response = await fetch(
-    query ? `/api/admin/activity?${query}` : "/api/admin/activity",
-    {
-      cache: "no-store",
-      headers: { accept: "application/json" },
-      signal,
-    },
-  );
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    console.error("Admin activity page returned invalid JSON:", error);
-    throw new Error("The activity log service returned an unreadable response.");
-  }
-
-  if (!response.ok) {
-    const message =
-      typeof payload === "object" &&
-      payload !== null &&
-      "message" in payload &&
-      typeof payload.message === "string"
-        ? payload.message
-        : "We couldn't load the activity log. Please try again.";
-    throw new Error(message);
-  }
-
-  const page = parseAdminActivityPage(payload);
+  const page = parseAdminActivityPage(response.data);
   if (!page) {
     console.error("Admin activity page response did not match its contract.");
-    throw new Error("The activity log service returned an invalid page.");
+    throw new ApiError("The activity log service returned an invalid page.", 502);
   }
 
   return page;
-}
-
-export function useAdminActivityInfinite() {
-  return useInfiniteQuery({
-    queryKey: adminActivityKeys.list,
-    queryFn: ({ pageParam, signal }) =>
-      fetchAdminActivityPage(pageParam, signal),
-    initialPageParam: null as string | null,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    staleTime: 0,
-  });
 }

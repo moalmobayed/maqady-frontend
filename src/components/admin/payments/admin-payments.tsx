@@ -1,20 +1,24 @@
 "use client";
 
 import {
-  AlertCircle,
   Building2,
   CircleAlert,
   CreditCard,
-  Download,
-  LoaderCircle,
   RotateCw,
   Wallet,
 } from "@/components/ui/icons";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { AdminPanel } from "@/components/admin/admin-panel";
 import { AdminPaymentDetailDrawer } from "@/components/admin/payments/admin-payment-detail-drawer";
-import { AdminPaymentsSkeleton } from "@/components/admin/payments/admin-payments-skeleton";
-import { AdminPaymentTable } from "@/components/admin/payments/admin-payment-table";
+import { adminPaymentColumns } from "@/components/admin/payments/admin-payment-table";
+import {
+  DataTable,
+  ExportMenu,
+  useTableQuery,
+  type SelectOption,
+  type TableFilter,
+} from "@/components/ui/data-table";
 import {
   formatPaymentAmount,
   formatPaymentDateOnly,
@@ -22,9 +26,11 @@ import {
   formatPaymentRate,
 } from "@/components/admin/payments/payment-formatters";
 import {
-  useAdminPaymentsInfinite,
+  adminPaymentKeys,
+  fetchAdminPaymentsTablePage,
   useAdminPaymentsSummary,
 } from "@/lib/admin/payments/queries";
+import { theatersApi } from "@/lib/admin/theaters/api";
 import type {
   AdminPayment,
   AdminPaymentsSummary,
@@ -205,114 +211,49 @@ function ReconciliationPanel({
   );
 }
 
+const PAYMENT_SORTS: SelectOption[] = [
+  { value: "occurredAt", label: "Time" },
+  { value: "amount", label: "Amount" },
+];
+
+const options = (values: readonly string[]): SelectOption[] =>
+  values.map((value) => ({ value, label: formatPaymentLabel(value) }));
+
+const BASE_PAYMENT_FILTERS: TableFilter[] = [
+  { id: "kind", label: "Kind", allLabel: "Charges and refunds", options: options(["charge", "refund"]) },
+  { id: "method", label: "Method", allLabel: "All methods", options: options(["card", "wallet", "cash", "card_terminal"]) },
+  { id: "channel", label: "Channel", allLabel: "Any channel", options: options(["online", "counter"]) },
+  { id: "status", label: "Status", allLabel: "Any status", options: options(["succeeded", "pending", "failed", "refunded"]) },
+];
+
 export function AdminPayments() {
-  const query = useAdminPaymentsInfinite();
+  const table = useTableQuery({
+    queryKey: adminPaymentKeys.table,
+    fetchPage: fetchAdminPaymentsTablePage,
+    initial: { sort: "occurredAt", order: "desc" },
+  });
   const summaryQuery = useAdminPaymentsSummary();
-  const [methodFilter, setMethodFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const theatersQuery = useQuery({ queryKey: ["admin", "theaters"], queryFn: theatersApi.list });
   const [selectedPayment, setSelectedPayment] = useState<AdminPayment | null>(
     null,
   );
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
-
-  const payments = useMemo(
-    () => query.data?.pages.flatMap((page) => page.items) ?? [],
-    [query.data],
-  );
-  const methods = useMemo(
-    () => [...new Set(payments.map((payment) => payment.method))].sort(),
-    [payments],
-  );
-  const statuses = useMemo(
-    () => [...new Set(payments.map((payment) => payment.status))].sort(),
-    [payments],
-  );
-  const filteredPayments = useMemo(
+  const columns = useMemo(() => adminPaymentColumns(setSelectedPayment), []);
+  const filters = useMemo<TableFilter[]>(
     () =>
-      payments.filter(
-        (payment) =>
-          (methodFilter === "all" || payment.method === methodFilter) &&
-          (statusFilter === "all" || payment.status === statusFilter),
-      ),
-    [methodFilter, payments, statusFilter],
+      theatersQuery.data?.length
+        ? [
+            ...BASE_PAYMENT_FILTERS,
+            {
+              id: "theaterId",
+              label: "Theater",
+              allLabel: "All theaters",
+              options: theatersQuery.data.map((theater) => ({ value: String(theater.id), label: theater.name })),
+            },
+          ]
+        : BASE_PAYMENT_FILTERS,
+    [theatersQuery.data],
   );
 
-  async function exportPayments() {
-    if (exporting) return;
-    setExporting(true);
-    setExportError(null);
-
-    try {
-      const response = await fetch("/api/admin/exports/payments.csv", {
-        cache: "no-store",
-        headers: { accept: "text/csv, application/json" },
-      });
-
-      if (!response.ok) {
-        let payload: unknown;
-        try {
-          payload = await response.json();
-        } catch (error) {
-          console.error("Payment export error response was unreadable:", error);
-          payload = null;
-        }
-
-        const message =
-          typeof payload === "object" &&
-          payload !== null &&
-          "message" in payload &&
-          typeof payload.message === "string"
-            ? payload.message
-            : `The payment export failed (HTTP ${response.status}). Please try again.`;
-        throw new Error(message);
-      }
-
-      const contentType = response.headers.get("content-type") ?? "";
-      if (!contentType.toLowerCase().includes("csv")) {
-        console.error("Payment export route returned a non-CSV response:", {
-          contentType,
-        });
-        throw new Error("The payment export service returned an invalid CSV file.");
-      }
-
-      const objectUrl = URL.createObjectURL(await response.blob());
-      const downloadLink = document.createElement("a");
-      downloadLink.href = objectUrl;
-      downloadLink.download = "maqady-payments.csv";
-      document.body.append(downloadLink);
-      downloadLink.click();
-      downloadLink.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1_000);
-    } catch (error) {
-      setExportError(
-        error instanceof Error
-          ? error.message
-          : "We couldn't export payments. Please try again.",
-      );
-    } finally {
-      setExporting(false);
-    }
-  }
-
-  if (query.isPending || summaryQuery.isPending) {
-    return <AdminPaymentsSkeleton />;
-  }
-
-  if (!query.data) {
-    return (
-      <AdminPaymentsError
-        message={
-          query.error instanceof Error
-            ? query.error.message
-            : "We couldn't load payments. Please try again."
-        }
-        onRetry={() => void query.refetch()}
-      />
-    );
-  }
-
-  const total = query.data.pages[0]?.total ?? 0;
   const summary = summaryQuery.data;
   const summaryCards = summary
     ? [
@@ -369,33 +310,19 @@ export function AdminPayments() {
             service.
           </p>
         </div>
-
-        <button
-          type="button"
-          disabled={exporting}
-          aria-busy={exporting}
-          onClick={() => void exportPayments()}
-          className="inline-flex min-h-10 items-center justify-center gap-2 self-start border border-white/[0.13] bg-[#151311] px-3 text-xs font-medium text-stone-100 transition hover:border-orange-500/60 hover:bg-orange-500/[0.08] disabled:cursor-wait disabled:opacity-60 sm:self-auto"
-        >
-          {exporting ? (
-            <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
-          ) : (
-            <Download aria-hidden="true" className="size-3.5" />
-          )}
-          {exporting ? "Exporting CSV..." : "Export for accounting"}
-        </button>
       </header>
 
-      {exportError && (
-        <p
-          role="alert"
-          className="border border-rose-400/20 bg-rose-400/[0.05] px-4 py-3 text-sm text-rose-200"
+      {summaryQuery.isPending ? (
+        <section
+          aria-busy="true"
+          aria-label="Loading payment summaries"
+          className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5"
         >
-          {exportError}
-        </p>
-      )}
-
-      {summary ? (
+          {Array.from({ length: 5 }, (_, index) => (
+            <div key={index} className="h-[104px] animate-pulse border border-white/[0.07] bg-[#151311]" />
+          ))}
+        </section>
+      ) : summary ? (
         <>
           <section
             aria-label="Payment summaries"
@@ -436,142 +363,38 @@ export function AdminPayments() {
         />
       )}
 
-      <section className="min-w-0 border border-white/[0.07] bg-[#151311]">
-        <div className="flex flex-col gap-3 border-b border-white/[0.06] p-3">
-          <div
-            role="group"
-            aria-label="Filter by payment method"
-            className="flex flex-wrap items-center gap-1"
-          >
-            <button
-              type="button"
-              aria-pressed={methodFilter === "all"}
-              onClick={() => setMethodFilter("all")}
-              className={`inline-flex min-h-8 items-center gap-1.5 border px-2.5 text-[11px] ${
-                methodFilter === "all"
-                  ? "border-stone-100 bg-stone-100 font-semibold text-[#100e0d]"
-                  : "border-transparent text-stone-300 hover:border-white/[0.12] hover:bg-white/[0.04] hover:text-white"
-              }`}
-            >
-              All methods
-            </button>
-            {methods.map((method) => {
-              const isSelected = methodFilter === method;
-              return (
-                <button
-                  key={method}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setMethodFilter(method)}
-                  className={`inline-flex min-h-8 items-center gap-1.5 border px-2.5 text-[11px] ${
-                    isSelected
-                      ? "border-stone-100 bg-stone-100 font-semibold text-[#100e0d]"
-                      : "border-transparent text-stone-300 hover:border-white/[0.12] hover:bg-white/[0.04] hover:text-white"
-                  }`}
-                >
-                  {formatPaymentLabel(method)}
-                </button>
-              );
-            })}
-          </div>
-
-          <div
-            role="group"
-            aria-label="Filter by payment status"
-            className="flex flex-wrap items-center gap-1"
-          >
-            <button
-              type="button"
-              aria-pressed={statusFilter === "all"}
-              onClick={() => setStatusFilter("all")}
-              className={`inline-flex min-h-8 items-center gap-1.5 border px-2.5 text-[11px] ${
-                statusFilter === "all"
-                  ? "border-stone-100 bg-stone-100 font-semibold text-[#100e0d]"
-                  : "border-transparent text-stone-300 hover:border-white/[0.12] hover:bg-white/[0.04] hover:text-white"
-              }`}
-            >
-              Any status
-            </button>
-            {statuses.map((status) => {
-              const isSelected = statusFilter === status;
-              return (
-                <button
-                  key={status}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setStatusFilter(status)}
-                  className={`inline-flex min-h-8 items-center gap-1.5 border px-2.5 text-[11px] ${
-                    isSelected
-                      ? "border-stone-100 bg-stone-100 font-semibold text-[#100e0d]"
-                      : "border-transparent text-stone-300 hover:border-white/[0.12] hover:bg-white/[0.04] hover:text-white"
-                  }`}
-                >
-                  {formatPaymentLabel(status)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {filteredPayments.length ? (
-          <AdminPaymentTable
-            payments={filteredPayments}
-            onViewPayment={setSelectedPayment}
-          />
-        ) : (
-          <p className="px-4 py-10 text-center text-sm text-stone-400">
-            {payments.length
-              ? "No loaded transactions match these filters."
-              : "The payment service returned no transactions."}
-          </p>
-        )}
-
-        {query.isFetchNextPageError && (
-          <div
-            role="alert"
-            className="m-4 flex flex-wrap items-center justify-between gap-3 border border-rose-400/20 bg-rose-400/[0.05] p-3"
-          >
-            <p className="flex items-center gap-2 text-sm text-rose-200">
-              <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
-              {query.error instanceof Error
-                ? query.error.message
-                : "We couldn't load more payments."}
-            </p>
-            <button
-              type="button"
-              onClick={() => void query.fetchNextPage()}
-              className="inline-flex min-h-8 items-center gap-2 border border-white/[0.14] px-3 text-xs text-stone-200 hover:border-white/30"
-            >
-              <RotateCw aria-hidden="true" className="size-3" />
-              Retry
-            </button>
-          </div>
-        )}
-      </section>
-
-      <footer className="mt-3 flex flex-col gap-3 text-[11px] text-stone-400 sm:flex-row sm:items-center sm:justify-between">
-        <p aria-live="polite">
-          Showing {filteredPayments.length.toLocaleString("en-GB")} of{" "}
-          {payments.length.toLocaleString("en-GB")} loaded transactions ·{" "}
-          {total.toLocaleString("en-GB")} total
-        </p>
-        {query.hasNextPage && (
-          <button
-            type="button"
-            disabled={query.isFetchingNextPage}
-            onClick={() => void query.fetchNextPage()}
-            className="inline-flex min-h-9 items-center justify-center gap-2 self-end border border-white/[0.14] px-3 text-xs text-stone-200 hover:border-white/30 hover:text-white disabled:cursor-wait disabled:opacity-60 sm:self-auto"
-          >
-            {query.isFetchingNextPage ? (
-              <LoaderCircle
-                aria-hidden="true"
-                className="size-3.5 animate-spin"
-              />
-            ) : null}
-            {query.isFetchingNextPage ? "Loading payments" : "Load more"}
-          </button>
-        )}
-      </footer>
+      <DataTable
+        caption="Payment transactions"
+        storageKey="admin-payments"
+        columns={columns}
+        rows={table.rows}
+        total={table.total}
+        pageCount={table.pageCount}
+        state={table.state}
+        onStateChange={table.setState}
+        isLoading={table.isLoading}
+        isFetching={table.isFetching}
+        error={table.error}
+        onRetry={table.refetch}
+        getRowId={(payment) => String(payment.id)}
+        emptyMessage={
+          Object.values(table.requestState.filters).some(Boolean)
+            ? "No transactions match these filters."
+            : "The payment service returned no transactions."
+        }
+        toolbar={{
+          filters,
+          sortOptions: PAYMENT_SORTS,
+          actions: (
+            <ExportMenu
+              path="exports/payments.csv"
+              params={table.requestState.filters}
+              fallbackFileName="maqady-payments.csv"
+              periodNote="payment date"
+            />
+          ),
+        }}
+      />
 
       <AdminPaymentDetailDrawer
         payment={selectedPayment}

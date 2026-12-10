@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { backendRequest, type BackendResponse } from "@/lib/http/server";
 import { ACCESS_TOKEN_COOKIE, apiUrl } from "@/lib/auth/session-tokens";
 import type {
   AdminShowtimeCreateResult,
@@ -13,6 +14,14 @@ import type {
 } from "./types";
 
 const REQUEST_TIMEOUT_MS = 15_000;
+
+/** The parsed JSON body; throws when it is empty or not JSON, as `Response.json()` did. */
+function jsonBody(response: BackendResponse): unknown {
+  if (response.data === null || typeof response.data === "string") {
+    throw new Error("The response body is not JSON.");
+  }
+  return response.data;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -78,21 +87,16 @@ export async function getAdminShowtimes(
   if (!accessToken) {
     return { ok: false, status: 401, message: "Your staff session has expired. Please sign in again." };
   }
-  const endpoint = apiUrl("admin/showtimes");
-  if (!endpoint) {
+  if (!apiUrl("admin/showtimes")) {
     return { ok: false, status: 500, message: "The showtime service is not configured correctly." };
   }
-  endpoint.searchParams.set("limit", String(limit));
-  endpoint.searchParams.set("theaterId", String(theaterId));
-  endpoint.searchParams.set("date", date);
-  if (cursor) endpoint.searchParams.set("cursor", cursor);
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: { accept: "application/json", authorization: `Bearer ${accessToken}` },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    response = await backendRequest("admin/showtimes", {
+      accessToken,
+      params: { limit, theaterId, date, cursor },
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin showtimes request failed:", error);
@@ -108,8 +112,8 @@ export async function getAdminShowtimes(
     };
   }
 
-  let payload: unknown;
-  try { payload = await response.json(); } catch {
+  const payload: unknown = response.data;
+  if (payload === null || typeof payload !== "object") {
     return { ok: false, status: 502, message: "The showtime service returned unreadable data." };
   }
   const data = parsePage(payload);
@@ -146,19 +150,16 @@ export async function createAdminShowtimes(
     return { ok: false, status: 500, message: "The showtime service is not configured correctly." };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "POST",
-      cache: "no-store",
+      accessToken,
       headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
         "Idempotency-Key": idempotencyKey,
       },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      data: payload,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin showtime create request failed:", error);
@@ -167,7 +168,7 @@ export async function createAdminShowtimes(
 
   let responsePayload: unknown;
   try {
-    responsePayload = await response.json();
+    responsePayload = jsonBody(response);
   } catch {
     return { ok: false, status: 502, message: "The showtime service returned unreadable data." };
   }
@@ -211,15 +212,11 @@ export async function getAdminShowtimeDetail(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    response = await backendRequest(endpoint.toString(), {
+      accessToken,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin showtime detail request failed:", error);
@@ -232,7 +229,7 @@ export async function getAdminShowtimeDetail(
 
   let payload: unknown;
   try {
-    payload = await response.json();
+    payload = jsonBody(response);
   } catch {
     return {
       ok: false,
@@ -307,19 +304,16 @@ export async function updateAdminShowtime(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "PATCH",
-      cache: "no-store",
+      accessToken,
       headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
         "Idempotency-Key": idempotencyKey,
       },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      data: payload,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin showtime update request failed:", error);
@@ -332,7 +326,7 @@ export async function updateAdminShowtime(
 
   let responsePayload: unknown;
   try {
-    responsePayload = await response.json();
+    responsePayload = jsonBody(response);
   } catch {
     return {
       ok: false,
@@ -390,18 +384,13 @@ export async function checkAdminShowtimes(payload: {
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "POST",
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      accessToken,
+      data: payload,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin showtime availability request failed:", error);
@@ -414,7 +403,7 @@ export async function checkAdminShowtimes(payload: {
 
   let responsePayload: unknown;
   try {
-    responsePayload = await response.json();
+    responsePayload = jsonBody(response);
   } catch {
     return {
       ok: false,
@@ -496,15 +485,11 @@ export async function getAdminShowtimeCancellationPreview(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    response = await backendRequest(endpoint.toString(), {
+      accessToken,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin showtime cancellation preview request failed:", error);
@@ -517,7 +502,7 @@ export async function getAdminShowtimeCancellationPreview(
 
   let payload: unknown;
   try {
-    payload = await response.json();
+    payload = jsonBody(response);
   } catch {
     return {
       ok: false,

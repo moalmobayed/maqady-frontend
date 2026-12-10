@@ -16,11 +16,17 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast-provider";
-import { AdminApiError, theatersApi } from "@/lib/admin/theaters/api";
-import type { TheaterListItem } from "@/lib/admin/theaters/types";
+import type { ColumnDef } from "@tanstack/react-table";
 import {
-  ErrorBlock,
-  LoadingBlock,
+  DataTable,
+  pageParams,
+  useTableQuery,
+  type PageResult,
+  type TableQueryState,
+} from "@/components/ui/data-table";
+import { AdminApiError, theatersApi } from "@/lib/admin/theaters/api";
+import type { Money, TheaterListItem } from "@/lib/admin/theaters/types";
+import {
   PageTitle,
   StatCard,
   TheaterStatusBadge,
@@ -34,12 +40,161 @@ import {
 } from "./theater-ui";
 
 export const THEATERS_KEY = ["admin", "theaters"] as const;
-const GRID =
-  "grid grid-cols-[minmax(230px,1.6fr)_52px_64px_128px_136px_124px_108px_84px] gap-3";
+const THEATERS_TABLE_KEY = [...THEATERS_KEY, "page"] as const;
+
+const sortOptions = [
+  { value: "createdAt", label: "Date added" },
+  { value: "name", label: "Name" },
+  { value: "city", label: "City" },
+  { value: "status", label: "Status" },
+];
+
+const statusOptions = [
+  { value: "active", label: "Active" },
+  { value: "sales_paused", label: "Sales paused" },
+  { value: "draft", label: "Draft" },
+];
+
+async function fetchTheatersPage(state: TableQueryState, signal: AbortSignal): Promise<PageResult<TheaterListItem>> {
+  const data = await theatersApi.page(pageParams(state), signal);
+  return {
+    items: data.items,
+    total: data.total ?? data.items.length,
+    page: data.page ?? state.page,
+    pageSize: data.pageSize ?? state.pageSize,
+    totalPages: Math.max(1, data.totalPages ?? 1),
+  };
+}
+
+function theaterColumns({
+  revenueById,
+  hasRevenue,
+  onEdit,
+  onDelete,
+}: {
+  revenueById: Map<number, Money>;
+  hasRevenue: boolean;
+  onEdit: (theater: TheaterListItem) => void;
+  onDelete: (theater: TheaterListItem) => void;
+}): ColumnDef<TheaterListItem>[] {
+  return [
+    {
+      id: "name",
+      header: "Theater",
+      meta: { label: "Theater", sortKey: "name", alwaysVisible: true, className: "min-w-[230px]" },
+      cell: ({ row }) => {
+        const theater = row.original;
+        return (
+          <Link href={`/admin/theaters/${theater.id}`} className="flex min-w-0 items-center gap-3 text-stone-100">
+            <TheaterThumb name={theater.name} cover={theater.cover} />
+            <span className="flex min-w-0 flex-col gap-1">
+              <span className="text-[15px] font-bold">{theater.name}</span>
+              <span className="max-w-72 truncate text-xs text-stone-400">
+                {theater.district} · {theater.address}
+              </span>
+            </span>
+          </Link>
+        );
+      },
+    },
+    {
+      id: "city",
+      header: "City",
+      meta: { label: "City", sortKey: "city" },
+      cell: ({ row }) => <span className="text-[13px] text-stone-300">{row.original.city}</span>,
+    },
+    {
+      id: "halls",
+      header: "Halls",
+      meta: { label: "Halls" },
+      cell: ({ row }) => <span className="font-mono">{row.original.hallCount}</span>,
+    },
+    {
+      id: "seats",
+      header: "Seats",
+      meta: { label: "Seats" },
+      cell: ({ row }) => <span className="font-mono">{formatCount(row.original.seatCount)}</span>,
+    },
+    {
+      id: "today",
+      header: "Today",
+      meta: { label: "Today" },
+      cell: ({ row }) => {
+        const theater = row.original;
+        const open = theater.status !== "draft" && theater.openState.isOpen;
+        return (
+          <span className="flex items-center gap-2 font-mono text-[13px] text-stone-300">
+            <span
+              role="img"
+              aria-label={open ? "Open now" : "Closed now"}
+              className={`size-2 rounded-full ${open ? "bg-emerald-400" : "bg-stone-500"}`}
+            />
+            {hoursText(theater.today)}
+          </span>
+        );
+      },
+    },
+    {
+      id: "boxOffice",
+      header: "Box office",
+      meta: { label: "Box office" },
+      cell: ({ row }) => (
+        <span className="font-mono text-[13px] text-stone-300">{row.original.mainPhone?.number ?? "—"}</span>
+      ),
+    },
+    {
+      id: "revenue30d",
+      header: "Revenue · 30d",
+      meta: { label: "Revenue · 30d" },
+      cell: ({ row }) => (
+        <span className="font-mono text-[13px] font-semibold">
+          {hasRevenue ? egp(revenueById.get(row.original.id) ?? { amount: 0, currency: "EGP" }) : "—"}
+        </span>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      meta: { label: "Status", sortKey: "status" },
+      cell: ({ row }) => <TheaterStatusBadge status={row.original.status} />,
+    },
+    {
+      id: "actions",
+      header: () => <span className="block text-right">Actions</span>,
+      meta: { label: "Actions", alwaysVisible: true },
+      cell: ({ row }) => (
+        <span className="flex justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => onEdit(row.original)}
+            aria-label={`Edit ${row.original.name}`}
+            className={iconButton}
+          >
+            <Pencil aria-hidden="true" className="size-[15px]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onDelete(row.original)}
+            aria-label={`Delete ${row.original.name}`}
+            className={dangerIconButton}
+          >
+            <Trash2 aria-hidden="true" className="size-[15px]" />
+          </button>
+        </span>
+      ),
+    },
+  ];
+}
 
 export function TheatersList() {
   const router = useRouter();
+  // Every theater, for the totals above the table; theaters are few.
   const theaters = useQuery({ queryKey: THEATERS_KEY, queryFn: theatersApi.list });
+  const table = useTableQuery({
+    queryKey: THEATERS_TABLE_KEY,
+    fetchPage: fetchTheatersPage,
+    initial: { sort: "name", order: "asc" },
+  });
   const revenue = useQuery({
     queryKey: ["admin", "overview", "30d"],
     queryFn: () => theatersApi.overview("30d"),
@@ -53,6 +208,7 @@ export function TheatersList() {
   const halls = items.reduce((sum, theater) => sum + theater.hallCount, 0);
   const seats = items.reduce((sum, theater) => sum + theater.seatCount, 0);
   const openNow = items.filter((theater) => theater.status !== "draft" && theater.openState.isOpen).length;
+  const hasNoTheaters = theaters.isSuccess && items.length === 0;
 
   return (
     <div className="flex flex-col gap-[22px] pb-16">
@@ -74,11 +230,7 @@ export function TheatersList() {
         <StatCard label="Open now" value={theaters.data ? String(openNow) : "—"} icon={Clock} />
       </div>
 
-      {theaters.isPending ? (
-        <LoadingBlock rows={6} />
-      ) : theaters.isError ? (
-        <ErrorBlock message={theaters.error.message} onRetry={() => void theaters.refetch()} />
-      ) : items.length === 0 ? (
+      {hasNoTheaters ? (
         <div className="flex flex-col items-start gap-3 border border-white/[0.07] bg-[#151311] p-8">
           <h2 className="font-admin-display text-3xl font-bold uppercase text-stone-100">
             No theaters yet
@@ -89,82 +241,31 @@ export function TheatersList() {
           </Link>
         </div>
       ) : (
-        <div className="overflow-x-auto border border-white/[0.07]">
-          <div role="table" aria-label="Theaters" className="min-w-[1000px]">
-            <div
-              role="row"
-              className={`${GRID} bg-[#151311] px-4 py-3 font-mono text-[11px] font-semibold tracking-[0.06em] text-stone-500`}
-            >
-              <span role="columnheader">THEATER</span>
-              <span role="columnheader">HALLS</span>
-              <span role="columnheader">SEATS</span>
-              <span role="columnheader">TODAY</span>
-              <span role="columnheader">BOX OFFICE</span>
-              <span role="columnheader">REVENUE · 30D</span>
-              <span role="columnheader">STATUS</span>
-              <span role="columnheader" className="text-right">
-                ACTIONS
-              </span>
-            </div>
-            {items.map((theater) => {
-              const href = `/admin/theaters/${theater.id}`;
-              const open = theater.status !== "draft" && theater.openState.isOpen;
-              return (
-                <div
-                  key={theater.id}
-                  role="row"
-                  className={`${GRID} items-center border-t border-white/[0.07] px-4 py-3 text-sm`}
-                >
-                  <Link href={href} role="cell" className="flex min-w-0 items-center gap-3 text-stone-100">
-                    <TheaterThumb name={theater.name} cover={theater.cover} />
-                    <span className="flex min-w-0 flex-col gap-1">
-                      <span className="text-[15px] font-bold">{theater.name}</span>
-                      <span className="truncate text-xs text-stone-400">
-                        {theater.district} · {theater.address}
-                      </span>
-                    </span>
-                  </Link>
-                  <span role="cell" className="font-mono">{theater.hallCount}</span>
-                  <span role="cell" className="font-mono">{formatCount(theater.seatCount)}</span>
-                  <span role="cell" className="flex items-center gap-2 font-mono text-[13px] text-stone-300">
-                    <span
-                      aria-label={open ? "Open now" : "Closed now"}
-                      className={`size-2 rounded-full ${open ? "bg-emerald-400" : "bg-stone-500"}`}
-                    />
-                    {hoursText(theater.today)}
-                  </span>
-                  <span role="cell" className="truncate font-mono text-[13px] text-stone-300">
-                    {theater.mainPhone?.number ?? "—"}
-                  </span>
-                  <span role="cell" className="font-mono text-[13px] font-semibold">
-                    {revenue.data ? egp(revenueById.get(theater.id) ?? { amount: 0, currency: "EGP" }) : "—"}
-                  </span>
-                  <span role="cell">
-                    <TheaterStatusBadge status={theater.status} />
-                  </span>
-                  <span role="cell" className="flex justify-end gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => router.push(href)}
-                      aria-label={`Edit ${theater.name}`}
-                      className={iconButton}
-                    >
-                      <Pencil aria-hidden="true" className="size-[15px]" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleting(theater)}
-                      aria-label={`Delete ${theater.name}`}
-                      className={dangerIconButton}
-                    >
-                      <Trash2 aria-hidden="true" className="size-[15px]" />
-                    </button>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <DataTable
+          caption="Theaters"
+          storageKey="admin-theaters"
+          columns={theaterColumns({
+            revenueById,
+            hasRevenue: Boolean(revenue.data),
+            onEdit: (theater) => router.push(`/admin/theaters/${theater.id}`),
+            onDelete: setDeleting,
+          })}
+          rows={table.rows}
+          total={table.total}
+          pageCount={table.pageCount}
+          state={table.state}
+          onStateChange={table.setState}
+          toolbar={{
+            filters: [{ id: "status", label: "Status", options: statusOptions }],
+            sortOptions,
+          }}
+          isLoading={table.isLoading}
+          isFetching={table.isFetching}
+          error={table.error}
+          onRetry={table.refetch}
+          getRowId={(theater) => String(theater.id)}
+          emptyMessage="No theaters match these filters."
+        />
       )}
 
       <DeleteTheaterDialog theater={deleting} onClose={() => setDeleting(null)} />

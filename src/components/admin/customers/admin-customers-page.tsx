@@ -1,13 +1,11 @@
 "use client";
 
+import type { ColumnDef } from "@tanstack/react-table";
 import {
-  AlertCircle,
   Ban,
-  Download,
   Eye,
   LoaderCircle,
   RotateCw,
-  Search,
   X,
 } from "@/components/ui/icons";
 import {
@@ -19,10 +17,18 @@ import {
   type FormEvent,
 } from "react";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
-import { AdminCustomersSkeleton } from "@/components/admin/customers/admin-customers-skeleton";
 import {
+  DataTable,
+  ExportMenu,
+  useTableQuery,
+  type SelectOption,
+  type TableFilter,
+} from "@/components/ui/data-table";
+import {
+  adminCustomerKeys,
+  fetchAdminCustomersTablePage,
+  searchable,
   useAdminCustomerDetail,
-  useAdminCustomersInfinite,
   useDeleteAdminCustomer,
   useRequestAdminCustomerPasswordReset,
   useUpdateAdminCustomer,
@@ -33,14 +39,6 @@ import type {
   AdminCustomerUpdatePayload,
 } from "@/lib/admin/customers/types";
 import { useToast } from "@/components/ui/toast-provider";
-
-type CustomerFilter = "all" | AdminCustomer["status"];
-
-const filters: { value: CustomerFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "active", label: "Active" },
-  { value: "blocked", label: "Blocked" },
-];
 
 function formatMonthYear(value: string) {
   return new Intl.DateTimeFormat("en-GB", {
@@ -75,21 +73,6 @@ function formatSpent(customer: AdminCustomer) {
     currency: customer.stats.spent.currency,
     maximumFractionDigits: 2,
   }).format(customer.stats.spent.amount);
-}
-
-function matchesSearch(customer: AdminCustomer, query: string) {
-  const searchValue = query.trim().toLocaleLowerCase();
-  if (!searchValue) return true;
-
-  const textMatch = [customer.fullName, customer.email].some((value) =>
-    value.toLocaleLowerCase().includes(searchValue),
-  );
-  const phoneSearch = searchValue.replace(/\D/g, "");
-  const phoneMatch =
-    phoneSearch.length > 0 &&
-    (customer.phone ?? "").replace(/\D/g, "").includes(phoneSearch);
-
-  return textMatch || phoneMatch;
 }
 
 function CustomerEditForm({
@@ -602,85 +585,132 @@ function CustomerDetailDrawer({
   );
 }
 
+const CUSTOMER_FILTERS: TableFilter[] = [
+  {
+    id: "status",
+    label: "Status",
+    allLabel: "All",
+    options: [
+      { value: "active", label: "Active" },
+      { value: "blocked", label: "Blocked" },
+    ],
+  },
+];
+
+const CUSTOMER_SORTS: SelectOption[] = [
+  { value: "createdAt", label: "Joined" },
+  { value: "name", label: "Name" },
+  { value: "email", label: "Email" },
+];
+
+function customerColumns(
+  onView: (customer: AdminCustomer) => void,
+): ColumnDef<AdminCustomer>[] {
+  return [
+    {
+      id: "customer",
+      header: "Customer",
+      meta: { sortKey: "name", alwaysVisible: true },
+      cell: ({ row: { original: customer } }) => (
+        <div className="flex min-w-52 items-center gap-2.5">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/[0.1] bg-[#211d1a] text-[11px] font-semibold text-stone-200">
+            {customerInitials(customer.fullName)}
+          </span>
+          <div className="min-w-0">
+            <button
+              type="button"
+              aria-label={`View details for ${customer.fullName}`}
+              onClick={() => onView(customer)}
+              className="block max-w-full truncate text-left text-sm font-semibold text-stone-100 hover:text-orange-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-400"
+            >
+              {customer.fullName}
+            </button>
+            <p className="truncate text-xs text-stone-400">{customer.email}</p>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: "phone",
+      header: "Phone",
+      meta: { className: "whitespace-nowrap font-mono text-xs" },
+      cell: ({ row }) => row.original.phone ?? "—",
+    },
+    {
+      id: "joined",
+      header: "Joined",
+      meta: { sortKey: "createdAt", className: "whitespace-nowrap text-xs" },
+      cell: ({ row }) => formatMonthYear(row.original.joinedAt),
+    },
+    {
+      id: "bookings",
+      header: "Bookings",
+      cell: ({ row }) => row.original.stats.bookings.toLocaleString("en-GB"),
+    },
+    {
+      id: "spent",
+      header: "Spent",
+      meta: { className: "whitespace-nowrap font-mono text-xs" },
+      cell: ({ row }) => formatSpent(row.original),
+    },
+    {
+      id: "lastBooking",
+      header: "Last booking",
+      meta: { label: "Last booking", className: "max-w-44 text-xs" },
+      cell: ({ row }) =>
+        row.original.stats.lastBookingAt
+          ? formatBookingDate(row.original.stats.lastBookingAt)
+          : "—",
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: ({ row }) => (
+        <span
+          className={`inline-flex px-2 py-1 text-[10px] font-semibold ${
+            row.original.status === "active"
+              ? "bg-emerald-400/[0.12] text-emerald-300"
+              : "bg-rose-400/[0.12] text-rose-300"
+          }`}
+        >
+          {row.original.status === "active" ? "Active" : "Blocked"}
+        </span>
+      ),
+    },
+    {
+      id: "actions",
+      header: "Actions",
+      meta: { alwaysVisible: true },
+      cell: ({ row: { original: customer } }) => (
+        <button
+          type="button"
+          aria-label={`View ${customer.fullName}`}
+          onClick={() => onView(customer)}
+          className="inline-flex size-8 items-center justify-center border border-white/[0.12] text-stone-300 hover:border-white/30 hover:text-white"
+        >
+          <Eye aria-hidden="true" className="size-4" />
+        </button>
+      ),
+    },
+  ];
+}
+
 export function AdminCustomersPage() {
-  const queryResult = useAdminCustomersInfinite();
-  const [query, setQuery] = useState("");
-  const [activeFilter, setActiveFilter] = useState<CustomerFilter>("all");
+  const table = useTableQuery({
+    queryKey: adminCustomerKeys.table,
+    fetchPage: fetchAdminCustomersTablePage,
+    initial: { sort: "createdAt", order: "desc" },
+  });
   const [selectedCustomer, setSelectedCustomer] =
     useState<AdminCustomer | null>(null);
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
+  const columns = useMemo(() => customerColumns(setSelectedCustomer), []);
 
-  const customers = useMemo(
-    () => queryResult.data?.pages.flatMap((page) => page.items) ?? [],
-    [queryResult.data],
-  );
-  const total = queryResult.data?.pages[0]?.total ?? null;
   const activeCustomer = selectedCustomer
-    ? customers.find((customer) => customer.id === selectedCustomer.id) ??
+    ? table.rows.find((customer) => customer.id === selectedCustomer.id) ??
       selectedCustomer
     : null;
-  const filteredCustomers = useMemo(
-    () =>
-      customers.filter(
-        (customer) =>
-          (activeFilter === "all" || customer.status === activeFilter) &&
-          matchesSearch(customer, query),
-      ),
-    [activeFilter, customers, query],
-  );
-  const isPending = queryResult.isPending;
-  const hasInitialError = queryResult.isError && !queryResult.data;
-
-  async function exportCustomers() {
-    setExporting(true);
-    setExportError(null);
-    try {
-      const response = await fetch("/api/admin/exports/customers.csv", {
-        cache: "no-store",
-        headers: { accept: "text/csv, application/json" },
-      });
-
-      if (!response.ok) {
-        let payload: unknown;
-        try {
-          payload = await response.json();
-        } catch {
-          payload = null;
-        }
-        const message =
-          typeof payload === "object" &&
-          payload !== null &&
-          "message" in payload &&
-          typeof payload.message === "string"
-            ? payload.message
-            : `The customer export failed (HTTP ${response.status}). Please try again.`;
-        throw new Error(message);
-      }
-
-      const csv = await response.blob();
-      const url = URL.createObjectURL(csv);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "maqady-customers.csv";
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (error) {
-      setExportError(
-        error instanceof Error
-          ? error.message
-          : "We couldn't export customers. Please try again.",
-      );
-    } finally {
-      setExporting(false);
-    }
-  }
-
-  if (isPending) {
-    return <AdminCustomersSkeleton />;
-  }
+  const { q, filters } = searchable(table.requestState);
+  const hasFilters = Boolean(q || filters.status);
 
   return (
     <div className="mx-auto max-w-[1600px]">
@@ -689,9 +719,9 @@ export function AdminCustomersPage() {
           <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-orange-400">
             Operations <span className="text-stone-500">·</span>{" "}
             <span className="text-stone-400">
-              {total === null
+              {table.isLoading || table.error
                 ? "Customer accounts"
-                : `${total.toLocaleString("en-GB")} accounts`}
+                : `${table.total.toLocaleString("en-GB")} ${hasFilters ? "matching " : ""}accounts`}
             </span>
           </p>
           <h1 className="font-cinema-display mt-1 text-4xl font-bold uppercase leading-none tracking-wide text-stone-100 sm:text-5xl">
@@ -701,254 +731,49 @@ export function AdminCustomersPage() {
             Search customer accounts and review account and booking summaries.
           </p>
         </div>
-        <button
-          type="button"
-          disabled={exporting}
-          onClick={() => void exportCustomers()}
-          className="inline-flex min-h-10 items-center justify-center gap-2 border border-white/[0.13] bg-[#151311] px-4 text-sm font-medium text-stone-100 transition hover:border-orange-500/60 hover:bg-orange-500/[0.08] disabled:cursor-wait disabled:opacity-60"
-        >
-          {exporting ? (
-            <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-          ) : (
-            <Download aria-hidden="true" className="size-4" />
-          )}
-          {exporting ? "Exporting" : "Export"}
-        </button>
       </header>
 
-      {exportError && (
-        <p role="alert" className="mb-4 text-sm text-rose-200">
-          {exportError}
-        </p>
-      )}
-
-      <section className="border border-white/[0.07] bg-[#151311]">
-        <div className="flex flex-col gap-3 border-b border-white/[0.06] p-3 sm:flex-row sm:items-center sm:justify-between">
-          <label className="flex h-9 min-w-0 max-w-md flex-1 items-center gap-2 border border-white/[0.12] bg-[#100e0d] px-3 text-stone-400 focus-within:border-orange-400/50">
-            <Search aria-hidden="true" className="size-4 shrink-0" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Name, email or phone"
-              aria-label="Search customers by name, email or phone"
-              className="min-w-0 flex-1 bg-transparent text-sm text-stone-100 outline-none placeholder:text-stone-500"
+      <DataTable
+        caption="Customer accounts"
+        storageKey="admin-customers"
+        columns={columns}
+        rows={table.rows}
+        total={table.total}
+        pageCount={table.pageCount}
+        state={table.state}
+        onStateChange={table.setState}
+        isLoading={table.isLoading}
+        isFetching={table.isFetching}
+        error={table.error}
+        onRetry={table.refetch}
+        getRowId={(customer) => String(customer.id)}
+        emptyMessage={
+          hasFilters ? (
+            <>
+              <span className="block font-medium text-stone-200">No customers match this search</span>
+              <span className="mt-1 block text-xs">Try another name, email, phone number, or status filter.</span>
+            </>
+          ) : (
+            <>
+              <span className="block font-medium text-stone-200">No customers found</span>
+              <span className="mt-1 block text-xs">Customer records will appear here when accounts are available.</span>
+            </>
+          )
+        }
+        toolbar={{
+          search: { placeholder: "Name, email or phone" },
+          filters: CUSTOMER_FILTERS,
+          sortOptions: CUSTOMER_SORTS,
+          actions: (
+            <ExportMenu
+              path="exports/customers.csv"
+              params={{ q, ...filters }}
+              fallbackFileName="maqady-customers.csv"
+              periodNote="sign-up date"
             />
-          </label>
-
-          <div
-            role="group"
-            aria-label="Filter customers by status"
-            className="flex items-center gap-1"
-          >
-            {filters.map(({ value, label }) => {
-              const isSelected = activeFilter === value;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setActiveFilter(value)}
-                  className={`inline-flex min-h-9 items-center border px-3 text-xs font-medium ${
-                    isSelected
-                      ? "border-stone-100 bg-stone-100 text-[#100e0d]"
-                      : "border-transparent text-stone-300 hover:border-white/[0.12] hover:bg-white/[0.04] hover:text-white"
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="admin-data-table w-full min-w-[980px] text-left">
-            <thead>
-              <tr className="border-b border-white/[0.08] bg-white/[0.02] text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-400">
-                {[
-                  "Customer",
-                  "Phone",
-                  "Joined",
-                  "Bookings",
-                  "Spent",
-                  "Last booking",
-                  "Status",
-                  "Actions",
-                ].map((label) => (
-                  <th key={label} scope="col" className="px-3 py-3 font-medium">
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filteredCustomers.map((customer) => (
-                <tr
-                  key={customer.id}
-                  className="border-b border-white/[0.06] last:border-b-0 hover:bg-white/[0.02]"
-                >
-                  <td className="px-3 py-3">
-                    <div className="flex min-w-52 items-center gap-2.5">
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/[0.1] bg-[#211d1a] text-[11px] font-semibold text-stone-200">
-                        {customerInitials(customer.fullName)}
-                      </span>
-                      <div className="min-w-0">
-                        <button
-                          type="button"
-                          aria-label={`View details for ${customer.fullName}`}
-                          onClick={() => setSelectedCustomer(customer)}
-                          className="block max-w-full truncate text-left text-sm font-semibold text-stone-100 hover:text-orange-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-400"
-                        >
-                          {customer.fullName}
-                        </button>
-                        <p className="truncate text-xs text-stone-400">
-                          {customer.email}
-                        </p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 font-mono text-xs text-stone-300">
-                    {customer.phone ?? "—"}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-xs text-stone-300">
-                    {formatMonthYear(customer.joinedAt)}
-                  </td>
-                  <td className="px-3 py-3 text-sm text-stone-200">
-                    {customer.stats.bookings.toLocaleString("en-GB")}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 font-mono text-xs text-stone-200">
-                    {formatSpent(customer)}
-                  </td>
-                  <td className="max-w-44 px-3 py-3 text-xs text-stone-300">
-                    {customer.stats.lastBookingAt ? (
-                      formatBookingDate(customer.stats.lastBookingAt)
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td className="px-3 py-3">
-                    <span
-                      className={`inline-flex px-2 py-1 text-[10px] font-semibold ${
-                        customer.status === "active"
-                          ? "bg-emerald-400/[0.12] text-emerald-300"
-                          : "bg-rose-400/[0.12] text-rose-300"
-                      }`}
-                    >
-                      {customer.status === "active" ? "Active" : "Blocked"}
-                    </span>
-                  </td>
-                  <td className="px-3 py-3">
-                    <button
-                      type="button"
-                      aria-label={`View ${customer.fullName}`}
-                      onClick={() => setSelectedCustomer(customer)}
-                      className="inline-flex size-8 items-center justify-center border border-white/[0.12] text-stone-300 hover:border-white/30 hover:text-white"
-                    >
-                      <Eye aria-hidden="true" className="size-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {hasInitialError ? (
-          <div
-            role="alert"
-            className="flex min-h-48 flex-col items-center justify-center px-5 py-10 text-center"
-          >
-            <AlertCircle
-              aria-hidden="true"
-              className="size-5 text-rose-300"
-            />
-            <p className="mt-3 text-sm font-medium text-rose-200">
-              {queryResult.error instanceof Error
-                ? queryResult.error.message
-                : "We couldn't load customers. Please try again."}
-            </p>
-            <button
-              type="button"
-              onClick={() => void queryResult.refetch()}
-              className="mt-4 inline-flex min-h-9 items-center gap-2 border border-white/15 px-4 text-sm text-stone-100 hover:border-white/30"
-            >
-              <RotateCw aria-hidden="true" className="size-3.5" />
-              Try again
-            </button>
-          </div>
-        ) : !isPending && filteredCustomers.length === 0 ? (
-          <div className="flex min-h-52 flex-col items-center justify-center px-5 py-10 text-center">
-            <span className="flex size-10 items-center justify-center border border-white/[0.1] bg-white/[0.03] text-stone-400">
-              <Ban aria-hidden="true" className="size-4" />
-            </span>
-            <p className="mt-3 text-sm font-medium text-stone-200">
-              {query.trim() || activeFilter !== "all"
-                ? queryResult.hasNextPage
-                  ? "No matches in loaded customers"
-                  : "No customers match this search"
-                : "No customers found"}
-            </p>
-            <p className="mt-1 max-w-md text-xs leading-5 text-stone-400">
-              {query.trim() || activeFilter !== "all"
-                ? queryResult.hasNextPage
-                  ? "Load more customers to search the remaining records."
-                  : "Try another name, email, phone number, or status filter."
-                : "Customer records will appear here when accounts are available."}
-            </p>
-          </div>
-        ) : null}
-
-        {queryResult.isFetchNextPageError && (
-          <div
-            role="alert"
-            className="m-4 flex flex-wrap items-center justify-between gap-3 border border-rose-400/20 bg-rose-400/[0.05] p-3"
-          >
-            <p className="text-sm text-rose-200">
-              {queryResult.error instanceof Error
-                ? queryResult.error.message
-                : "We couldn't load more customers."}
-            </p>
-            <button
-              type="button"
-              onClick={() => void queryResult.fetchNextPage()}
-              className="inline-flex min-h-8 items-center gap-2 border border-white/15 px-3 text-xs text-stone-100 hover:border-white/30"
-            >
-              <RotateCw aria-hidden="true" className="size-3" />
-              Retry
-            </button>
-          </div>
-        )}
-
-        {queryResult.hasNextPage && (
-          <div className="flex justify-center border-t border-white/[0.06] p-4">
-            <button
-              type="button"
-              disabled={queryResult.isFetchingNextPage}
-              onClick={() => void queryResult.fetchNextPage()}
-              className="inline-flex min-h-10 items-center gap-2 border border-white/[0.14] bg-[#100e0d] px-4 text-sm text-stone-200 hover:border-orange-400/50 hover:text-white disabled:cursor-wait disabled:opacity-60"
-            >
-              {queryResult.isFetchingNextPage ? (
-                <LoaderCircle
-                  aria-hidden="true"
-                  className="size-4 animate-spin"
-                />
-              ) : null}
-              {queryResult.isFetchingNextPage
-                ? "Loading customers"
-                : "Load more"}
-            </button>
-          </div>
-        )}
-      </section>
-
-      {queryResult.data && (
-        <p className="mt-3 text-xs text-stone-400" aria-live="polite">
-          Showing {filteredCustomers.length.toLocaleString("en-GB")} of{" "}
-          {customers.length.toLocaleString("en-GB")} loaded customers ·{" "}
-          {total?.toLocaleString("en-GB")} total
-        </p>
-      )}
+          ),
+        }}
+      />
 
       <CustomerDetailDrawer
         customer={activeCustomer}

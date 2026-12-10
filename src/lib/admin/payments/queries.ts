@@ -1,106 +1,81 @@
 "use client";
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { pageParams, type PageResult, type TableQueryState } from "@/components/ui/data-table";
+import { ApiError, http } from "@/lib/http/client";
 import {
   isAdminPaymentsPage,
   isAdminPaymentsSummary,
-  type AdminPaymentsPage,
+  type AdminPayment,
   type AdminPaymentsSummary,
 } from "./types";
 
 export const adminPaymentKeys = {
   list: ["admin", "payments"] as const,
+  table: ["admin", "payments", "table"] as const,
   summary: ["admin", "payments", "summary"] as const,
 };
 
-function getErrorMessage(payload: unknown, fallback: string) {
-  return typeof payload === "object" &&
-    payload !== null &&
-    "message" in payload &&
-    typeof payload.message === "string"
-    ? payload.message
-    : fallback;
+/**
+ * GETs one of this app's payment routes with axios. A refusal arrives as an ApiError carrying
+ * the route's `{ message }` (see http's interceptor); a 2xx answer is checked against its contract.
+ */
+async function getPaymentRoute<T>(
+  path: string,
+  isValid: (value: unknown) => value is T,
+  labels: { unreadable: string; incomplete: string; log: string },
+  options: { params?: Record<string, string | number>; signal?: AbortSignal } = {},
+): Promise<T> {
+  const { data: payload } = await http.get<unknown>(path, options);
+
+  if (typeof payload === "string") {
+    console.error(`${labels.log} returned invalid JSON.`);
+    throw new ApiError(labels.unreadable, 502);
+  }
+  if (!isValid(payload)) {
+    console.error(`${labels.log} did not match its contract.`);
+    throw new ApiError(labels.incomplete, 502);
+  }
+  return payload;
 }
 
-async function fetchAdminPaymentsPage(
-  cursor: string | null,
-  signal?: AbortSignal,
-): Promise<AdminPaymentsPage> {
-  const params = new URLSearchParams();
-  if (cursor) params.set("cursor", cursor);
-  const query = params.toString();
-  const response = await fetch(
-    query ? `/api/admin/payments?${query}` : "/api/admin/payments",
+/** One page of the payments table (page mode: page, pageSize, sort, order, and the filters). */
+export async function fetchAdminPaymentsTablePage(
+  state: TableQueryState,
+  signal: AbortSignal,
+): Promise<PageResult<AdminPayment>> {
+  const page = await getPaymentRoute(
+    "/api/admin/payments",
+    isAdminPaymentsPage,
     {
-      cache: "no-store",
-      headers: { accept: "application/json" },
-      signal,
+      unreadable: "The payment service returned unreadable data.",
+      incomplete: "The payment service returned incomplete information.",
+      log: "Admin payments page",
     },
+    { params: pageParams(state), signal },
   );
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    console.error("Admin payments page returned invalid JSON:", error);
-    throw new Error("The payment service returned unreadable data.");
-  }
-
-  if (!response.ok) {
-    throw new Error(
-      getErrorMessage(payload, "We couldn't load payments. Please try again."),
-    );
-  }
-  if (!isAdminPaymentsPage(payload)) {
-    console.error("Admin payments page did not match its contract.");
-    throw new Error("The payment service returned incomplete information.");
-  }
-
-  return payload;
+  return {
+    items: page.items,
+    total: page.total,
+    page: state.page,
+    pageSize: state.pageSize,
+    totalPages: Math.max(1, Math.ceil(page.total / state.pageSize)),
+  };
 }
 
 async function fetchAdminPaymentsSummary(
   signal?: AbortSignal,
 ): Promise<AdminPaymentsSummary> {
-  const response = await fetch("/api/admin/payments/summary", {
-    cache: "no-store",
-    headers: { accept: "application/json" },
-    signal,
-  });
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    console.error("Admin payments summary returned invalid JSON:", error);
-    throw new Error("The payment summary service returned unreadable data.");
-  }
-
-  if (!response.ok) {
-    throw new Error(
-      getErrorMessage(
-        payload,
-        "We couldn't load payment summaries. Please try again.",
-      ),
-    );
-  }
-  if (!isAdminPaymentsSummary(payload)) {
-    console.error("Admin payments summary did not match its contract.");
-    throw new Error("The payment summary service returned incomplete information.");
-  }
-
-  return payload;
-}
-
-export function useAdminPaymentsInfinite() {
-  return useInfiniteQuery({
-    queryKey: adminPaymentKeys.list,
-    queryFn: ({ pageParam, signal }) =>
-      fetchAdminPaymentsPage(pageParam, signal),
-    initialPageParam: null as string | null,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    staleTime: 0,
-  });
+  return getPaymentRoute(
+    "/api/admin/payments/summary",
+    isAdminPaymentsSummary,
+    {
+      unreadable: "The payment summary service returned unreadable data.",
+      incomplete: "The payment summary service returned incomplete information.",
+      log: "Admin payments summary",
+    },
+    { signal },
+  );
 }
 
 export function useAdminPaymentsSummary() {

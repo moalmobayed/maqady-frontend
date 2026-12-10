@@ -1,6 +1,8 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { ACCESS_TOKEN_COOKIE, apiUrl } from "@/lib/auth/session-tokens";
+import { ACCESS_TOKEN_COOKIE } from "@/lib/auth/session-tokens";
+import { apiErrorFrom } from "@/lib/http/client";
+import { backendRequest, BackendUnreachableError, type BackendResponse } from "@/lib/http/server";
 import {
   isAdminMessageDetail,
   isAdminMessageLogPage,
@@ -9,10 +11,9 @@ import {
   type AdminMessageLogPage,
 } from "./types";
 
-const REQUEST_TIMEOUT_MS = 15_000;
-
 async function getAdminMessages<T>(
-  endpoint: URL | null,
+  path: string,
+  params: URLSearchParams | undefined,
   isValid: (value: unknown) => value is T,
   label: string,
 ): Promise<AdminMessageApiResult<T>> {
@@ -25,25 +26,17 @@ async function getAdminMessages<T>(
     };
   }
 
-  if (!endpoint) {
-    return {
-      ok: false,
-      status: 500,
-      message: "The message log service is not configured correctly.",
-    };
-  }
-
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    response = await backendRequest(path, { accessToken, params });
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return {
+        ok: false,
+        status: 500,
+        message: "The message log service is not configured correctly.",
+      };
+    }
     console.error(`Admin message ${label} request failed:`, error);
     return {
       ok: false,
@@ -55,7 +48,7 @@ async function getAdminMessages<T>(
   if (!response.ok) {
     console.error(`Admin message ${label} API returned an unsuccessful response:`, {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     return {
       ok: false,
@@ -63,15 +56,15 @@ async function getAdminMessages<T>(
       message:
         response.status === 401 || response.status === 403
           ? "Your staff session is not authorized to view the message log."
-          : "The message log service couldn't load this data. Please try again.",
+          : response.status === 400
+            ? apiErrorFrom(400, response.data, "These message filters aren't valid.").message
+            : "The message log service couldn't load this data. Please try again.",
     };
   }
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    console.error(`Admin message ${label} API returned invalid JSON:`, error);
+  const payload = response.data;
+  if (typeof payload !== "object" || payload === null) {
+    console.error(`Admin message ${label} API returned a non-JSON response.`);
     return {
       ok: false,
       status: 502,
@@ -91,14 +84,13 @@ async function getAdminMessages<T>(
   return { ok: true, data: payload };
 }
 
+/** One page of the message log; `params` are the page, sort and filters to forward. */
 export async function getAdminMessagesPage(
-  cursor?: string,
+  params: URLSearchParams,
 ): Promise<AdminMessageApiResult<AdminMessageLogPage>> {
-  const endpoint = apiUrl("admin/messages");
-  if (cursor && endpoint) endpoint.searchParams.set("cursor", cursor);
-
   return getAdminMessages(
-    endpoint,
+    "admin/messages",
+    params,
     isAdminMessageLogPage,
     "list",
   );
@@ -108,7 +100,8 @@ export async function getAdminMessageById(
   id: number,
 ): Promise<AdminMessageApiResult<AdminMessageDetail>> {
   return getAdminMessages(
-    apiUrl(`admin/messages/${id}`),
+    `admin/messages/${id}`,
+    undefined,
     isAdminMessageDetail,
     `detail ${id}`,
   );

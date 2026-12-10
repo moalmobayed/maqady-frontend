@@ -1,5 +1,7 @@
 "use client";
 
+import type { AxiosRequestConfig } from "axios";
+import { http } from "@/lib/http/client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   isAdminCreditMovieOption,
@@ -14,6 +16,27 @@ export const adminPeopleKeys = {
     ["admin", "people", "credit-movies", query] as const,
 };
 
+/** A same-origin call that resolves for every HTTP status, as `fetch` did; only a network failure throws. */
+async function sendRequest(config: AxiosRequestConfig) {
+  const response = await http.request<unknown>({
+    ...config,
+    validateStatus: () => true,
+  });
+  return {
+    ok: response.status >= 200 && response.status < 300,
+    status: response.status,
+    data: response.data,
+  };
+}
+
+/** The parsed JSON body; throws when the body was empty or not JSON, as `Response.json()` did. */
+function jsonBody(response: { data: unknown }): unknown {
+  if (typeof response.data === "string") {
+    throw new Error("The response body is not JSON.");
+  }
+  return response.data;
+}
+
 function responseMessage(body: unknown, fallback: string): string {
   return typeof body === "object" &&
     body !== null &&
@@ -23,9 +46,9 @@ function responseMessage(body: unknown, fallback: string): string {
     : fallback;
 }
 
-async function readJson(response: Response, service: string) {
+function readJson(response: { data: unknown }, service: string) {
   try {
-    return (await response.json()) as unknown;
+    return jsonBody(response);
   } catch {
     throw new Error(`The ${service} service returned an unreadable response.`);
   }
@@ -45,20 +68,13 @@ async function putAdminPersonPhoto({
   const body = new FormData();
   body.append("file", file, file.name);
 
-  const response = await fetch(
-    `/api/admin/people/${encodeURIComponent(String(personId))}/photo`,
-    {
-      method: "PUT",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: {
-        accept: "application/json",
-        "Idempotency-Key": idempotencyKey,
-      },
-      body,
-    },
-  );
-  const result = await readJson(response, "people");
+  const response = await sendRequest({
+    url: `/api/admin/people/${encodeURIComponent(String(personId))}/photo`,
+    method: "PUT",
+    headers: { "Idempotency-Key": idempotencyKey },
+    data: body,
+  });
+  const result = readJson(response, "people");
 
   if (!response.ok) {
     throw new Error(
@@ -90,23 +106,16 @@ async function deleteAdminPersonPhoto({
   personId,
   idempotencyKey,
 }: DeletePersonPhotoInput): Promise<void> {
-  const response = await fetch(
-    `/api/admin/people/${encodeURIComponent(String(personId))}/photo`,
-    {
-      method: "DELETE",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: {
-        accept: "application/json",
-        "Idempotency-Key": idempotencyKey,
-      },
-    },
-  );
+  const response = await sendRequest({
+    url: `/api/admin/people/${encodeURIComponent(String(personId))}/photo`,
+    method: "DELETE",
+    headers: { "Idempotency-Key": idempotencyKey },
+  });
   if (response.ok) return;
 
   let result: unknown = null;
   try {
-    result = await response.json();
+    result = jsonBody(response);
   } catch {
     result = null;
   }
@@ -130,21 +139,13 @@ async function putAdminPersonCredits({
   credits,
   idempotencyKey,
 }: ReplacePersonCreditsInput): Promise<AdminPersonDetail> {
-  const response = await fetch(
-    `/api/admin/people/${encodeURIComponent(String(personId))}/credits`,
-    {
-      method: "PUT",
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: JSON.stringify({ credits }),
-    },
-  );
-  const result = await readJson(response, "people");
+  const response = await sendRequest({
+    url: `/api/admin/people/${encodeURIComponent(String(personId))}/credits`,
+    method: "PUT",
+    headers: { "Idempotency-Key": idempotencyKey },
+    data: { credits },
+  });
+  const result = readJson(response, "people");
 
   if (!response.ok) {
     throw new Error(
@@ -169,16 +170,11 @@ async function fetchCreditMovies(
   query: string,
   signal: AbortSignal,
 ): Promise<AdminCreditMovieOption[]> {
-  const response = await fetch(
-    `/api/admin/people/credit-movies?${new URLSearchParams({ q: query })}`,
-    {
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: { accept: "application/json" },
-      signal,
-    },
-  );
-  const result = await readJson(response, "movies");
+  const response = await sendRequest({
+    url: `/api/admin/people/credit-movies?${new URLSearchParams({ q: query })}`,
+    signal,
+  });
+  const result = readJson(response, "movies");
 
   if (!response.ok) {
     throw new Error(

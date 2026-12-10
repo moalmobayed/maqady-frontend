@@ -2,6 +2,7 @@ import {
   createAdminStaff,
   getAdminStaffPage,
 } from "@/lib/admin/staff/service";
+import { pickListParams } from "@/lib/admin/list-query";
 import { parseAdminStaffCreatePayload } from "@/lib/admin/staff/payload-validation";
 import {
   toAdminStaffPage,
@@ -9,15 +10,12 @@ import {
 } from "@/lib/admin/staff/response-mappers";
 
 export async function GET(request: Request) {
-  const cursors = new URL(request.url).searchParams.getAll("cursor");
-  if (cursors.length > 1 || (cursors.length === 1 && !cursors[0].trim())) {
-    return Response.json(
-      { message: "Provide at most one non-empty cursor." },
-      { status: 400 },
-    );
+  const picked = pickListParams(new URL(request.url).searchParams, ["role", "status"]);
+  if (!picked.ok) {
+    return Response.json({ message: picked.message }, { status: 400 });
   }
 
-  const result = await getAdminStaffPage(cursors[0]);
+  const result = await getAdminStaffPage(picked.params);
   if (!result.ok) {
     return Response.json(
       { message: result.message },

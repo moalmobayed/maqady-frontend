@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { ACCESS_TOKEN_COOKIE, apiUrl } from "@/lib/auth/session-tokens";
+import { backendRequest, type BackendResponse } from "@/lib/http/server";
 import type {
   AdminShowtimeFormOptions,
   AdminShowtimeHallOption,
@@ -44,19 +45,14 @@ async function readAllPages<T>(
   const items: T[] = [];
   const pages: Json[] = [];
   let cursor: string | null = null;
+  if (!apiUrl(path)) return failure(500, "The admin service is not configured correctly.");
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const endpoint = apiUrl(path);
-    if (!endpoint) return failure(500, "The admin service is not configured correctly.");
-    endpoint.searchParams.set("limit", String(PAGE_LIMIT));
-    for (const [key, value] of Object.entries(query)) endpoint.searchParams.set(key, value);
-    if (cursor) endpoint.searchParams.set("cursor", cursor);
-
-    let response: Response;
+    let response: BackendResponse;
     try {
-      response = await fetch(endpoint, {
-        cache: "no-store",
-        headers: { accept: "application/json", authorization: `Bearer ${accessToken}` },
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      response = await backendRequest(path, {
+        accessToken,
+        params: { limit: PAGE_LIMIT, ...query, cursor },
+        timeoutMs: REQUEST_TIMEOUT_MS,
       });
     } catch (error) {
       console.error(`Admin ${path} request failed:`, error);
@@ -70,10 +66,8 @@ async function readAllPages<T>(
           : "The admin service couldn't load the scheduling choices. Please try again.",
       );
     }
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch {
+    const payload: unknown = response.data;
+    if (typeof payload === "string") {
       return failure(502, "The admin service returned unreadable data.");
     }
     if (!isRecord(payload) || !Array.isArray(payload.items)) {

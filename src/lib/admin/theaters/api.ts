@@ -77,6 +77,17 @@ export type SpecialDateInput = {
 
 export const theatersApi = {
   list: () => all<TheaterListItem>("theaters"),
+  /** One page of theaters in page mode (`page`, `pageSize`, `sort`, `order`, `status`). */
+  page: async (params: Record<string, string | number>, signal?: AbortSignal) => {
+    const { data } = await adminHttp.get<Page<TheaterListItem> & { page?: number; pageSize?: number; totalPages?: number }>(
+      "theaters",
+      { params, signal },
+    );
+    if (!data || !Array.isArray(data.items)) {
+      throw new ApiError("The admin service sent an unreadable answer.", 502);
+    }
+    return data;
+  },
   get: (id: number) => call<Theater>("GET", `theaters/${id}`),
   create: (fields: TheaterFields) => call<Theater>("POST", "theaters", fields),
   update: (id: number, fields: Partial<TheaterFields> & { status?: TheaterStatus }) =>

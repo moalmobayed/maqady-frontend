@@ -1,6 +1,8 @@
+import type { ColumnDef } from "@tanstack/react-table";
+import type { DataTableColumnMeta } from "@/components/ui/data-table";
 import type { AdminActivityEntry } from "@/lib/admin/activity/types";
 
-function titleCase(value: string) {
+export function titleCase(value: string) {
   return value
     .split(/[._\s-]+/)
     .filter(Boolean)
@@ -88,90 +90,82 @@ function ActivityDetails({ entry }: { entry: AdminActivityEntry }) {
   );
 }
 
-export function AdminActivityTable({
-  entries,
-}: {
-  entries: readonly AdminActivityEntry[];
-}) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="admin-data-table w-full min-w-[980px] text-left">
-        <thead>
-          <tr className="border-b border-white/[0.08] text-[10px] font-semibold uppercase tracking-[0.16em] text-stone-400">
-            <th scope="col" className="pb-3 pr-4 font-medium">
-              Time
-            </th>
-            <th scope="col" className="pb-3 pr-4 font-medium">
-              Action
-            </th>
-            <th scope="col" className="pb-3 pr-4 font-medium">
-              Actor
-            </th>
-            <th scope="col" className="pb-3 pr-4 font-medium">
-              Entity
-            </th>
-            <th scope="col" className="pb-3 pr-4 font-medium">
-              Booking
-            </th>
-            <th scope="col" className="pb-3 font-medium">
-              Details
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {entries.map((entry) => (
-            <tr
-              key={entry.id}
-              className="border-b border-white/[0.06] align-top last:border-b-0"
-            >
-              <td className="whitespace-nowrap py-4 pr-4 text-sm text-stone-300">
-                <time dateTime={entry.occurredAt}>
-                  {formatActivityTime(entry.occurredAt)}
-                </time>
-                <span className="mt-1 block text-xs text-stone-500">
-                  Cinema date {entry.cinemaDate}
-                </span>
-              </td>
-              <td className="py-4 pr-4">
-                <span className="inline-flex border border-orange-400/20 bg-orange-400/[0.08] px-2 py-1 text-xs font-medium text-orange-200">
-                  {titleCase(entry.action)}
-                </span>
-              </td>
-              <td className="py-4 pr-4 text-sm text-stone-200">
-                <span className="block max-w-[180px] truncate" title={actorName(entry)}>
-                  {actorName(entry)}
-                </span>
-                <span className="mt-1 block text-xs text-stone-500">
-                  {titleCase(entry.actor.kind)}
-                </span>
-              </td>
-              <td className="whitespace-nowrap py-4 pr-4 text-sm text-stone-300">
-                {titleCase(entry.entity.type)}
-                {entry.entity.id !== null ? (
-                  <>
-                    {" "}
-                    <span className="font-mono text-xs text-stone-400">
-                      #{entry.entity.id}
-                    </span>
-                  </>
-                ) : null}
-              </td>
-              <td className="whitespace-nowrap py-4 pr-4 text-sm text-stone-300">
-                {entry.booking ? (
-                  <span className="font-mono text-xs text-stone-200">
-                    {entry.booking.reference}
-                  </span>
-                ) : (
-                  <span className="text-stone-500">—</span>
-                )}
-              </td>
-              <td className="py-4">
-                <ActivityDetails entry={entry} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
+type Column = ColumnDef<AdminActivityEntry> & { meta?: DataTableColumnMeta };
+
+/** The activity log's columns, for DataTable. */
+export const activityColumns: Column[] = [
+  {
+    id: "occurredAt",
+    header: "Time",
+    meta: { sortKey: "occurredAt", alwaysVisible: true, className: "whitespace-nowrap" },
+    cell: ({ row: { original: entry } }) => (
+      <>
+        <time dateTime={entry.occurredAt} className="text-sm text-stone-300">
+          {formatActivityTime(entry.occurredAt)}
+        </time>
+        <span className="mt-1 block text-xs text-stone-500">
+          Cinema date {entry.cinemaDate}
+        </span>
+      </>
+    ),
+  },
+  {
+    id: "action",
+    header: "Action",
+    cell: ({ row: { original: entry } }) => (
+      <span className="inline-flex border border-orange-400/20 bg-orange-400/[0.08] px-2 py-1 text-xs font-medium text-orange-200">
+        {titleCase(entry.action)}
+      </span>
+    ),
+  },
+  {
+    id: "actor",
+    header: "Actor",
+    cell: ({ row: { original: entry } }) => (
+      <>
+        <span className="block max-w-[180px] truncate text-sm text-stone-200" title={actorName(entry)}>
+          {actorName(entry)}
+        </span>
+        <span className="mt-1 block text-xs text-stone-500">
+          {titleCase(entry.actor.kind)}
+        </span>
+      </>
+    ),
+  },
+  {
+    id: "entity",
+    header: "Entity",
+    meta: { className: "whitespace-nowrap" },
+    cell: ({ row: { original: entry } }) => (
+      <span className="text-sm text-stone-300">
+        {titleCase(entry.entity.type)}
+        {entry.entity.id !== null ? (
+          <>
+            {" "}
+            <span className="font-mono text-xs text-stone-400">
+              #{entry.entity.id}
+            </span>
+          </>
+        ) : null}
+      </span>
+    ),
+  },
+  {
+    id: "booking",
+    header: "Booking",
+    meta: { className: "whitespace-nowrap" },
+    cell: ({ row: { original: entry } }) =>
+      entry.booking ? (
+        <span className="font-mono text-xs text-stone-200">
+          {entry.booking.reference}
+        </span>
+      ) : (
+        <span className="text-stone-500">—</span>
+      ),
+  },
+  {
+    id: "details",
+    header: "Details",
+    cell: ({ row: { original: entry } }) => <ActivityDetails entry={entry} />,
+  },
+];

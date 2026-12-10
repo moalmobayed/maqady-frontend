@@ -1,3 +1,5 @@
+import { parsePageMeta } from "@/lib/admin/list-query";
+
 export type AdminActivityEntry = {
   id: number;
   occurredAt: string;
@@ -21,6 +23,9 @@ export type AdminActivityPage = {
   items: AdminActivityEntry[];
   nextCursor: string | null;
   total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
 };
 
 export type AdminActivityResult =
@@ -204,5 +209,6 @@ export function parseAdminActivityPage(
         ? value.nextCursor
         : null,
     total: value.total,
+    ...parsePageMeta(value, items.length),
   };
 }

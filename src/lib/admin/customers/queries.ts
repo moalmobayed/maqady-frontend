@@ -1,12 +1,12 @@
 "use client";
 
 import {
-  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
-  type InfiniteData,
 } from "@tanstack/react-query";
+import { pageParams, type PageResult, type TableQueryState } from "@/components/ui/data-table";
+import { ApiError, http } from "@/lib/http/client";
 import {
   isAdminCustomer,
   isAdminCustomerDeletion,
@@ -16,13 +16,13 @@ import {
   type AdminCustomer,
   type AdminCustomerDeletion,
   type AdminCustomerDetail,
-  type AdminCustomersPage,
   type AdminCustomerUpdatePayload,
   type AdminCustomerPasswordResetRequest,
 } from "./types";
 
 export const adminCustomerKeys = {
   list: ["admin", "customers"] as const,
+  table: ["admin", "customers", "table"] as const,
   detail: (id: number | null) =>
     ["admin", "customers", "detail", id] as const,
 };
@@ -30,54 +30,58 @@ export const adminCustomerKeys = {
 async function requestAdminCustomer<T>(
   path: string,
   isValid: (value: unknown) => value is T,
-  signal?: AbortSignal,
-  init?: RequestInit,
+  options: {
+    method?: "GET" | "PATCH" | "POST" | "DELETE";
+    params?: Record<string, string | number>;
+    data?: unknown;
+    headers?: Record<string, string>;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<T> {
-  const headers = new Headers(init?.headers);
-  headers.set("accept", "application/json");
-  const response = await fetch(path, {
-    ...init,
-    cache: "no-store",
-    headers,
-    signal,
+  // Failures arrive as ApiError carrying the route's `{ message }` (see http's interceptor).
+  const { data: payload } = await http.request<unknown>({
+    url: path,
+    method: options.method ?? "GET",
+    params: options.params,
+    data: options.data,
+    headers: options.headers,
+    signal: options.signal,
   });
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    console.error("Admin customer response returned invalid JSON:", error);
-    throw new Error("The customer service returned an unreadable response.");
-  }
-
-  if (!response.ok) {
-    const message =
-      typeof payload === "object" &&
-      payload !== null &&
-      "message" in payload &&
-      typeof payload.message === "string"
-        ? payload.message
-        : "We couldn't load customers. Please try again.";
-    throw new Error(message);
+  if (typeof payload === "string") {
+    console.error("Admin customer response returned invalid JSON.");
+    throw new ApiError("The customer service returned an unreadable response.", 502);
   }
 
   if (!isValid(payload)) {
     console.error("Admin customer response did not match its contract.");
-    throw new Error("The customer service returned incomplete information.");
+    throw new ApiError("The customer service returned incomplete information.", 502);
   }
 
   return payload;
 }
 
-async function fetchAdminCustomersPage(
-  cursor: string | null,
-): Promise<AdminCustomersPage> {
-  const params = new URLSearchParams();
-  if (cursor) params.set("cursor", cursor);
+/** The API takes a search of 2+ characters; a single character searches nothing yet. */
+export function searchable(state: TableQueryState): TableQueryState {
+  return state.q.length >= 2 ? state : { ...state, q: "" };
+}
 
-  const query = params.toString();
-  const path = query ? `/api/admin/customers?${query}` : "/api/admin/customers";
-  return requestAdminCustomer(path, isAdminCustomersPage);
+/** One page of the customers table (page mode: page, pageSize, sort, order, q, status). */
+export async function fetchAdminCustomersTablePage(
+  state: TableQueryState,
+  signal: AbortSignal,
+): Promise<PageResult<AdminCustomer>> {
+  const page = await requestAdminCustomer("/api/admin/customers", isAdminCustomersPage, {
+    params: pageParams(searchable(state)),
+    signal,
+  });
+  return {
+    items: page.items,
+    total: page.total,
+    page: state.page,
+    pageSize: state.pageSize,
+    totalPages: Math.max(1, Math.ceil(page.total / state.pageSize)),
+  };
 }
 
 async function fetchAdminCustomerDetail(
@@ -87,7 +91,7 @@ async function fetchAdminCustomerDetail(
   return requestAdminCustomer(
     `/api/admin/customers/${id}`,
     isAdminCustomerDetail,
-    signal,
+    { signal },
   );
 }
 
@@ -101,12 +105,7 @@ async function updateAdminCustomer({
   return requestAdminCustomer(
     `/api/admin/customers/${id}`,
     isAdminCustomer,
-    undefined,
-    {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    },
+    { method: "PATCH", data: payload },
   );
 }
 
@@ -120,11 +119,7 @@ async function deleteAdminCustomer({
   return requestAdminCustomer(
     `/api/admin/customers/${id}`,
     isAdminCustomerDeletion,
-    undefined,
-    {
-      method: "DELETE",
-      headers: { "Idempotency-Key": idempotencyKey },
-    },
+    { method: "DELETE", headers: { "Idempotency-Key": idempotencyKey } },
   );
 }
 
@@ -138,24 +133,8 @@ async function requestAdminCustomerPasswordReset({
   return requestAdminCustomer(
     `/api/admin/customers/${id}/password-reset-requests`,
     isAdminCustomerPasswordResetRequest,
-    undefined,
-    {
-      method: "POST",
-      headers: { "Idempotency-Key": idempotencyKey },
-    },
+    { method: "POST", headers: { "Idempotency-Key": idempotencyKey } },
   );
-}
-
-export function useAdminCustomersInfinite() {
-  return useInfiniteQuery({
-    queryKey: adminCustomerKeys.list,
-    // Keep the list request alive through Strict Mode's development-only remount,
-    // so the remounted observer can reuse the same in-flight request.
-    queryFn: ({ pageParam }) => fetchAdminCustomersPage(pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    staleTime: 0,
-  });
 }
 
 export function useAdminCustomerDetail(id: number | null) {
@@ -179,7 +158,7 @@ export function useUpdateAdminCustomer() {
     mutationFn: updateAdminCustomer,
     onSuccess: async (customer) => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: adminCustomerKeys.list }),
+        queryClient.invalidateQueries({ queryKey: adminCustomerKeys.table }),
         queryClient.invalidateQueries({
           queryKey: adminCustomerKeys.detail(customer.id),
         }),
@@ -193,29 +172,12 @@ export function useDeleteAdminCustomer() {
   return useMutation({
     mutationFn: deleteAdminCustomer,
     onSuccess: async (_result, { id }) => {
-      queryClient.setQueryData<InfiniteData<AdminCustomersPage>>(
-        adminCustomerKeys.list,
-        (current) => {
-          if (!current?.pages.some((page) => page.items.some((item) => item.id === id))) {
-            return current;
-          }
-
-          return {
-            ...current,
-            pages: current.pages.map((page) => ({
-              ...page,
-              items: page.items.filter((item) => item.id !== id),
-              total: Math.max(0, page.total - 1),
-            })),
-          };
-        },
-      );
       queryClient.removeQueries({
         queryKey: adminCustomerKeys.detail(id),
         exact: true,
       });
       await queryClient.invalidateQueries({
-        queryKey: adminCustomerKeys.list,
+        queryKey: adminCustomerKeys.table,
       });
     },
   });

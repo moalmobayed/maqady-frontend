@@ -3,6 +3,18 @@ import {
   type AdminOverviewCsvParams,
 } from "@/lib/admin/overview-service";
 import type { AdminOverviewPeriod } from "@/lib/admin/overview-data";
+import { addDays, cinemaToday } from "@/lib/cinema-date";
+
+/**
+ * The Overview's CSV export. It sits under the admin API proxy's path, so the shared
+ * ExportMenu (which downloads `exports/<name>.csv` through `/api/admin/backend`) reaches it in
+ * place of the generic forward; Next prefers this static route over the proxy's catch-all.
+ *
+ * The API exports at most 366 cinema days, and with no period and no dates it answers the last
+ * 7 days. "All time" sends no dates, so here it means the longest span the API allows: the last
+ * 366 cinema days, ending today.
+ */
+const MAX_EXPORT_DAYS = 366;
 
 function getSingleParam(
   searchParams: URLSearchParams,
@@ -72,9 +84,9 @@ export async function GET(request: Request) {
     const firstDate = Date.parse(`${dateFrom}T00:00:00.000Z`);
     const lastDate = Date.parse(`${dateTo}T00:00:00.000Z`);
     const rangeDays = (lastDate - firstDate) / 86_400_000 + 1;
-    if (rangeDays < 1 || rangeDays > 366) {
+    if (rangeDays < 1 || rangeDays > MAX_EXPORT_DAYS) {
       return Response.json(
-        { message: "The export date range must be at most 366 days." },
+        { message: `The overview export covers at most ${MAX_EXPORT_DAYS} days. Choose a shorter period.` },
         { status: 400 },
       );
     }
@@ -97,12 +109,16 @@ export async function GET(request: Request) {
     }
   }
 
-  const params: AdminOverviewCsvParams = {
-    ...(period ? { period } : {}),
-    ...(dateFrom ? { dateFrom } : {}),
-    ...(dateTo ? { dateTo } : {}),
-    ...(theaterId !== undefined ? { theaterId } : {}),
-  };
+  const allTime = !period && !dateFrom && !dateTo;
+  const today = cinemaToday();
+  const params: AdminOverviewCsvParams = allTime
+    ? { dateFrom: addDays(today, -(MAX_EXPORT_DAYS - 1)), dateTo: today }
+    : {
+        ...(period ? { period } : {}),
+        ...(dateFrom ? { dateFrom } : {}),
+        ...(dateTo ? { dateTo } : {}),
+      };
+  if (theaterId !== undefined) params.theaterId = theaterId;
   const result = await exportAdminOverviewCsv(params);
   if (!result.ok) {
     return Response.json(
@@ -117,7 +133,8 @@ export async function GET(request: Request) {
   return new Response(result.body, {
     headers: {
       "cache-control": "no-store",
-      "content-disposition": 'attachment; filename="maqady-overview.csv"',
+      "content-disposition":
+        result.disposition ?? 'attachment; filename="maqady-overview.csv"',
       "content-type": result.contentType,
       "x-content-type-options": "nosniff",
     },

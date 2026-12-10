@@ -15,6 +15,9 @@ export type AdminStaffPage = {
   items: AdminStaff[];
   nextCursor: string | null;
   total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
 };
 
 export type AdminStaffCreatePayload = {
@@ -88,9 +91,10 @@ export function isAdminStaffPage(value: unknown): value is AdminStaffPage {
     (value.nextCursor === null ||
       (typeof value.nextCursor === "string" &&
         Boolean(value.nextCursor.trim()))) &&
-    typeof value.total === "number" &&
-    Number.isSafeInteger(value.total) &&
-    value.total >= 0
+    [value.total, value.page, value.pageSize, value.totalPages].every(
+      (count) =>
+        typeof count === "number" && Number.isSafeInteger(count) && count >= 0,
+    )
   );
 }
 

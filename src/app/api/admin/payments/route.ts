@@ -1,15 +1,20 @@
-import { getAdminPaymentsPage } from "@/lib/admin/payments/service";
+import { ADMIN_PAYMENT_LIST_PARAMS, getAdminPaymentsPage } from "@/lib/admin/payments/service";
 
 export async function GET(request: Request) {
-  const cursors = new URL(request.url).searchParams.getAll("cursor");
-  if (cursors.length > 1 || (cursors.length === 1 && !cursors[0].trim())) {
-    return Response.json(
-      { message: "Provide at most one non-empty cursor." },
-      { status: 400 },
-    );
+  const incoming = new URL(request.url).searchParams;
+  const params = new URLSearchParams();
+  for (const name of ADMIN_PAYMENT_LIST_PARAMS) {
+    const values = incoming.getAll(name);
+    if (values.length > 1) {
+      return Response.json(
+        { message: `Provide at most one ${name}.` },
+        { status: 400 },
+      );
+    }
+    if (values.length === 1 && values[0].trim()) params.set(name, values[0].trim());
   }
 
-  const result = await getAdminPaymentsPage(cursors[0]);
+  const result = await getAdminPaymentsPage(params);
   if (!result.ok) {
     return Response.json(
       { message: result.message },

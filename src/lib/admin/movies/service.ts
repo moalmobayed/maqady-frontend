@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { backendRequest, BackendUnreachableError, type BackendResponse } from "@/lib/http/server";
 import { ACCESS_TOKEN_COOKIE, apiUrl } from "@/lib/auth/session-tokens";
 import {
   mapAdminMovieDetails,
@@ -20,6 +21,14 @@ import type {
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
+/** The parsed JSON body; throws when it is empty or not JSON, as `Response.json()` did. */
+function jsonBody(response: BackendResponse): unknown {
+  if (response.data === null || typeof response.data === "string") {
+    throw new Error("The response body is not JSON.");
+  }
+  return response.data;
+}
+
 export type AdminMoviesResult =
   | { ok: true; data: AdminMoviesPage }
   | { ok: false; status: number; message: string };
@@ -28,8 +37,13 @@ export type AdminMovieResult =
   | { ok: true; movie: AdminMovieEditorState }
   | { ok: false; status: number; message: string };
 
+/**
+ * One page of the admin movie list. With `pageQuery` it asks in page mode (`page`,
+ * `pageSize`, `sort`, `order`, plus `q` and `status`); otherwise it follows `cursor`.
+ */
 export async function getAdminMovies(
   cursor?: string,
+  pageQuery?: Record<string, string>,
 ): Promise<AdminMoviesResult> {
   const accessToken = (await cookies()).get(ACCESS_TOKEN_COOKIE)?.value;
   if (!accessToken) {
@@ -40,27 +54,21 @@ export async function getAdminMovies(
     };
   }
 
-  const endpoint = apiUrl("admin/movies");
-  if (!endpoint) {
-    return {
-      ok: false,
-      status: 500,
-      message: "The movies service is not configured correctly.",
-    };
-  }
-  if (cursor) endpoint.searchParams.set("cursor", cursor);
-
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    response = await backendRequest("admin/movies", {
+      accessToken,
+      params: pageQuery ?? (cursor ? { cursor } : undefined),
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return {
+        ok: false,
+        status: 500,
+        message: "The movies service is not configured correctly.",
+      };
+    }
     console.error("Admin movies request failed:", error);
     return {
       ok: false,
@@ -72,23 +80,23 @@ export async function getAdminMovies(
   if (!response.ok) {
     console.error("Admin movies API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
+    const apiMessage = backendErrorMessage(response.data);
     return {
       ok: false,
       status: response.status >= 500 ? 502 : response.status,
       message:
         response.status === 401 || response.status === 403
           ? "Your staff session is not authorized to view movies."
-          : "The movies service couldn't load this page. Please try again.",
+          : response.status === 400 && apiMessage
+            ? apiMessage
+            : "The movies service couldn't load this page. Please try again.",
     };
   }
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    console.error("Admin movies API returned invalid JSON:", error);
+  if (response.data === null || typeof response.data !== "object") {
+    console.error("Admin movies API returned an unreadable response.");
     return {
       ok: false,
       status: 502,
@@ -97,7 +105,7 @@ export async function getAdminMovies(
   }
 
   try {
-    return { ok: true, data: mapAdminMoviesPage(payload) };
+    return { ok: true, data: mapAdminMoviesPage(response.data) };
   } catch (error) {
     console.error("Admin movies API response did not match its contract:", error);
     return {
@@ -106,6 +114,13 @@ export async function getAdminMovies(
       message: "The movies service returned incomplete information.",
     };
   }
+}
+
+/** The message in the API's `{ error: { message } }` envelope, or a flat `{ message }`. */
+function backendErrorMessage(body: unknown): string | undefined {
+  const record = isRecord(body) ? body : null;
+  const error = record && isRecord(record.error) ? record.error : record;
+  return error && typeof error.message === "string" ? error.message : undefined;
 }
 
 export type AdminMovieArchiveServiceResult =
@@ -142,29 +157,22 @@ export async function archiveAdminMovies(
     };
   }
 
-  const endpoint = apiUrl("admin/movies");
-  if (!endpoint) {
-    return {
-      ok: false,
-      status: 500,
-      message: "The movies service is not configured correctly.",
-    };
-  }
-
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest("admin/movies", {
       method: "PATCH",
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ movieIds, status: "archived" }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      accessToken,
+      data: { movieIds, status: "archived" },
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return {
+        ok: false,
+        status: 500,
+        message: "The movies service is not configured correctly.",
+      };
+    }
     console.error("Admin movie archive request failed:", error);
     return {
       ok: false,
@@ -173,11 +181,9 @@ export async function archiveAdminMovies(
     };
   }
 
-  let responseBody: unknown;
-  try {
-    responseBody = await response.json();
-  } catch (error) {
-    console.error("Admin movie archive API returned invalid JSON:", error);
+  const responseBody = response.data;
+  if (responseBody === null || typeof responseBody !== "object") {
+    console.error("Admin movie archive API returned an unreadable response.");
     return {
       ok: false,
       status: 502,
@@ -188,12 +194,14 @@ export async function archiveAdminMovies(
   if (!response.ok) {
     console.error("Admin movie archive API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     const body = isRecord(responseBody) ? responseBody : null;
-    const code = body && typeof body.code === "string" ? body.code : undefined;
+    const apiError = body && isRecord(body.error) ? body.error : body;
+    const code =
+      apiError && typeof apiError.code === "string" ? apiError.code : undefined;
     const details =
-      body && isRecord(body.details) ? body.details : undefined;
+      apiError && isRecord(apiError.details) ? apiError.details : undefined;
     let missingIds: number[] | undefined;
     if (code === "NOT_FOUND" && details?.missingIds !== undefined) {
       if (isPositiveIdArray(details.missingIds)) {
@@ -207,8 +215,8 @@ export async function archiveAdminMovies(
       ok: false,
       status: response.status >= 500 ? 502 : response.status,
       message:
-        body && typeof body.message === "string"
-          ? body.message
+        apiError && typeof apiError.message === "string"
+          ? apiError.message
           : response.status === 401 || response.status === 403
             ? "Your staff session is not authorized to archive movies."
             : "The movies service couldn't archive the selected movies.",
@@ -236,27 +244,21 @@ export async function deleteAdminMovie(
     };
   }
 
-  const endpoint = apiUrl(`admin/movies/${movieId}`);
-  if (!endpoint) {
-    return {
-      ok: false,
-      status: 500,
-      message: "The movies service is not configured correctly.",
-    };
-  }
-
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(`admin/movies/${movieId}`, {
       method: "DELETE",
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      accessToken,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return {
+        ok: false,
+        status: 500,
+        message: "The movies service is not configured correctly.",
+      };
+    }
     console.error("Admin movie delete request failed:", error);
     return {
       ok: false,
@@ -266,27 +268,17 @@ export async function deleteAdminMovie(
   }
 
   if (!response.ok) {
-    let responseBody: unknown = null;
-    try {
-      responseBody = await response.json();
-    } catch {
-      responseBody = null;
-    }
-
     console.error("Admin movie delete API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
-    const body = isRecord(responseBody) ? responseBody : null;
-    const apiError = body && isRecord(body.error) ? body.error : body;
     const message =
-      apiError && typeof apiError.message === "string"
-        ? apiError.message
-        : response.status === 401 || response.status === 403
-          ? "Your staff session is not authorized to delete movies."
-          : response.status === 404
-            ? "This movie could not be found."
-            : "The movies service couldn't delete this movie. Please try again.";
+      backendErrorMessage(response.data) ??
+      (response.status === 401 || response.status === 403
+        ? "Your staff session is not authorized to delete movies."
+        : response.status === 404
+          ? "This movie could not be found."
+          : "The movies service couldn't delete this movie. Please try again.");
     return {
       ok: false,
       status: response.status >= 500 ? 502 : response.status,
@@ -331,15 +323,11 @@ export async function getAdminMovieDetails(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    response = await backendRequest(endpoint.toString(), {
+      accessToken,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin movie details request failed:", error);
@@ -353,7 +341,7 @@ export async function getAdminMovieDetails(
   if (!response.ok) {
     console.error("Admin movie details API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     return {
       ok: false,
@@ -369,7 +357,7 @@ export async function getAdminMovieDetails(
 
   let payload: unknown;
   try {
-    payload = await response.json();
+    payload = jsonBody(response);
   } catch (error) {
     console.error("Admin movie details API returned invalid JSON:", error);
     return {
@@ -486,19 +474,16 @@ export async function createAdminMovie(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "POST",
-      cache: "no-store",
+      accessToken,
       headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
         "Idempotency-Key": idempotencyKey,
       },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      data: payload,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin movie creation request failed:", error);
@@ -511,7 +496,7 @@ export async function createAdminMovie(
 
   let responseBody: unknown;
   try {
-    responseBody = await response.json();
+    responseBody = jsonBody(response);
   } catch (error) {
     console.error("Admin movie creation API returned invalid JSON:", error);
     return {
@@ -524,7 +509,7 @@ export async function createAdminMovie(
   if (!response.ok) {
     console.error("Admin movie creation API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     const message =
       isRecord(responseBody) && typeof responseBody.message === "string"
@@ -602,19 +587,16 @@ export async function updateAdminMovie(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "PATCH",
-      cache: "no-store",
+      accessToken,
       headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
         ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      data: payload,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin movie update request failed:", error);
@@ -627,7 +609,7 @@ export async function updateAdminMovie(
 
   let responseBody: unknown;
   try {
-    responseBody = await response.json();
+    responseBody = jsonBody(response);
   } catch (error) {
     console.error("Admin movie update API returned invalid JSON:", error);
     return {
@@ -640,7 +622,7 @@ export async function updateAdminMovie(
   if (!response.ok) {
     console.error("Admin movie update API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     const body = isRecord(responseBody) ? responseBody : null;
     const apiError =
@@ -704,18 +686,13 @@ export async function updateAdminMoviePhoto(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "PATCH",
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      accessToken,
+      data: payload,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin movie photo update request failed:", error);
@@ -728,7 +705,7 @@ export async function updateAdminMoviePhoto(
 
   let responseBody: unknown;
   try {
-    responseBody = await response.json();
+    responseBody = jsonBody(response);
   } catch {
     return {
       ok: false,
@@ -778,16 +755,12 @@ export async function deleteAdminMoviePhoto(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "DELETE",
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      accessToken,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin movie photo delete request failed:", error);
@@ -801,14 +774,14 @@ export async function deleteAdminMoviePhoto(
   if (!response.ok) {
     let responseBody: unknown = null;
     try {
-      responseBody = await response.json();
+      responseBody = jsonBody(response);
     } catch {
       responseBody = null;
     }
 
     console.error("Admin movie photo delete API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     const message =
       isRecord(responseBody) && typeof responseBody.message === "string"
@@ -864,18 +837,16 @@ export async function createAdminMoviePhoto({
   if (caption !== undefined) body.append("caption", caption);
   body.append("file", file, file.name);
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "POST",
-      cache: "no-store",
+      accessToken,
       headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
         "Idempotency-Key": idempotencyKey,
       },
-      body,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      data: body,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin movie photo upload request failed:", error);
@@ -888,7 +859,7 @@ export async function createAdminMoviePhoto({
 
   let responseBody: unknown;
   try {
-    responseBody = await response.json();
+    responseBody = jsonBody(response);
   } catch (error) {
     console.error("Admin movie photo API returned invalid JSON:", error);
     return {
@@ -901,7 +872,7 @@ export async function createAdminMoviePhoto({
   if (!response.ok) {
     console.error("Admin movie photo API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     const body = isRecord(responseBody) ? responseBody : null;
     const apiError =
@@ -949,19 +920,16 @@ export async function createAdminMovieVideo(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "POST",
-      cache: "no-store",
+      accessToken,
       headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
         "Idempotency-Key": idempotencyKey,
       },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      data: payload,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin movie video creation request failed:", error);
@@ -974,7 +942,7 @@ export async function createAdminMovieVideo(
 
   let responseBody: unknown;
   try {
-    responseBody = await response.json();
+    responseBody = jsonBody(response);
   } catch (error) {
     console.error("Admin movie video API returned invalid JSON:", error);
     return {
@@ -987,7 +955,7 @@ export async function createAdminMovieVideo(
   if (!response.ok) {
     console.error("Admin movie video API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     const message =
       isRecord(responseBody) && typeof responseBody.message === "string"
@@ -1032,18 +1000,13 @@ export async function updateAdminMovieVideo(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "PATCH",
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      accessToken,
+      data: payload,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin movie video update request failed:", error);
@@ -1056,7 +1019,7 @@ export async function updateAdminMovieVideo(
 
   let responseBody: unknown;
   try {
-    responseBody = await response.json();
+    responseBody = jsonBody(response);
   } catch {
     return {
       ok: false,
@@ -1135,16 +1098,12 @@ export async function deleteAdminMovieVideo(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "DELETE",
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      accessToken,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin movie video delete request failed:", error);
@@ -1158,14 +1117,14 @@ export async function deleteAdminMovieVideo(
   if (!response.ok) {
     let responseBody: unknown = null;
     try {
-      responseBody = await response.json();
+      responseBody = jsonBody(response);
     } catch {
       responseBody = null;
     }
 
     console.error("Admin movie video delete API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     const message =
       isRecord(responseBody) && typeof responseBody.message === "string"
@@ -1210,16 +1169,12 @@ export async function deleteAdminMoviePoster(
     };
   }
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "DELETE",
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      accessToken,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin movie poster delete request failed:", error);
@@ -1233,14 +1188,14 @@ export async function deleteAdminMoviePoster(
   if (!response.ok) {
     let responseBody: unknown = null;
     try {
-      responseBody = await response.json();
+      responseBody = jsonBody(response);
     } catch {
       responseBody = null;
     }
 
     console.error("Admin movie poster delete API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     const message =
       isRecord(responseBody) && typeof responseBody.message === "string"
@@ -1289,17 +1244,13 @@ export async function updateAdminMoviePoster(
   const body = new FormData();
   body.append("file", file, file.name);
 
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
+    response = await backendRequest(endpoint.toString(), {
       method: "PUT",
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-      },
-      body,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      accessToken,
+      data: body,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
     console.error("Admin movie poster update request failed:", error);
@@ -1312,7 +1263,7 @@ export async function updateAdminMoviePoster(
 
   let responseBody: unknown;
   try {
-    responseBody = await response.json();
+    responseBody = jsonBody(response);
   } catch (error) {
     console.error("Admin movie poster API returned invalid JSON:", error);
     return {
@@ -1325,7 +1276,7 @@ export async function updateAdminMoviePoster(
   if (!response.ok) {
     console.error("Admin movie poster API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     const message =
       isRecord(responseBody) && typeof responseBody.message === "string"

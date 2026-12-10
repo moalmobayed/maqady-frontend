@@ -1,15 +1,13 @@
+import { pickListParams } from "@/lib/admin/list-query";
 import { getAdminMessagesPage } from "@/lib/admin/message-log/service";
 
 export async function GET(request: Request) {
-  const cursors = new URL(request.url).searchParams.getAll("cursor");
-  if (cursors.length > 1 || (cursors.length === 1 && !cursors[0].trim())) {
-    return Response.json(
-      { message: "Provide at most one non-empty cursor." },
-      { status: 400 },
-    );
+  const picked = pickListParams(new URL(request.url).searchParams, ["channel", "status", "from", "to"]);
+  if (!picked.ok) {
+    return Response.json({ message: picked.message }, { status: 400 });
   }
 
-  const result = await getAdminMessagesPage(cursors[0]);
+  const result = await getAdminMessagesPage(picked.params);
   if (!result.ok) {
     return Response.json(
       { message: result.message },
@@ -38,6 +36,9 @@ export async function GET(request: Request) {
       })),
       nextCursor: result.data.nextCursor,
       total: result.data.total,
+      page: result.data.page,
+      pageSize: result.data.pageSize,
+      totalPages: result.data.totalPages,
     },
     { headers: { "cache-control": "no-store" } },
   );

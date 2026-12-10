@@ -264,7 +264,7 @@ export function DataTable<T>({
                         <button
                           type="button"
                           onClick={() => sortByHeader(meta.sortKey as string)}
-                          className="inline-flex items-center gap-1 uppercase hover:text-stone-200"
+                          className="inline-flex items-center gap-1 border-0 bg-transparent p-0 uppercase hover:text-stone-200"
                         >
                           {content}
                           {sorted === "asc" ? (
@@ -374,9 +374,15 @@ function Pager({
   }
 
   function submitTyped() {
-    const wanted = Number(typed);
-    if (Number.isFinite(wanted) && wanted >= 1) onPage(wanted);
-    else setTyped(String(page));
+    const wanted = Math.trunc(Number(typed));
+    if (!Number.isFinite(wanted) || wanted < 1) {
+      setTyped(String(page));
+      return;
+    }
+    // A number past the end goes to the last page; the box shows where it landed.
+    const target = Math.min(wanted, Math.max(1, pageCount));
+    setTyped(String(target));
+    if (target !== page) onPage(target);
   }
 
   return (

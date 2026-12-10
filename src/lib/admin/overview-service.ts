@@ -1,17 +1,16 @@
 import "server-only";
 import { cookies } from "next/headers";
-import {
-  ACCESS_TOKEN_COOKIE,
-  apiUrl,
-} from "@/lib/auth/session-tokens";
+import { ACCESS_TOKEN_COOKIE } from "@/lib/auth/session-tokens";
+import { apiErrorFrom } from "@/lib/http/client";
+import { backendRequest, BackendUnreachableError, type BackendResponse } from "@/lib/http/server";
 import {
   mapAdminOverviewResponse,
   type AdminOverviewData,
   type AdminOverviewPeriod,
 } from "./overview-data";
 
-const REQUEST_TIMEOUT_MS = 15_000;
-const CSV_EXPORT_TIMEOUT_MS = 30_000;
+/** A long export can take a while to build. */
+const CSV_EXPORT_TIMEOUT_MS = 120_000;
 
 export type AdminOverviewCsvParams = {
   period?: AdminOverviewPeriod;
@@ -23,14 +22,12 @@ export type AdminOverviewCsvParams = {
 export type AdminOverviewCsvResult =
   | {
       ok: true;
-      body: ReadableStream<Uint8Array>;
+      body: ArrayBuffer;
       contentType: string;
+      /** The API's Content-Disposition, when it named the file. */
+      disposition: string | null;
     }
   | { ok: false; status: number; message: string };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export type AdminOverviewResult =
   | { ok: true; data: AdminOverviewData }
@@ -49,31 +46,20 @@ export async function getAdminOverview(
     };
   }
 
-  const endpoint = apiUrl("admin/overview");
-  if (!endpoint) {
-    return {
-      ok: false,
-      status: 500,
-      message: "The overview service is not configured correctly.",
-    };
-  }
-
-  endpoint.searchParams.set("period", period);
-  if (theaterId !== undefined) {
-    endpoint.searchParams.set("theaterId", String(theaterId));
-  }
-
-  let response: Response;
+  let response: BackendResponse;
   try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${accessToken}`,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    response = await backendRequest("admin/overview", {
+      accessToken,
+      params: { period, theaterId },
     });
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return {
+        ok: false,
+        status: 500,
+        message: "The overview service is not configured correctly.",
+      };
+    }
     console.error("Admin overview request failed:", error);
     return {
       ok: false,
@@ -85,7 +71,7 @@ export async function getAdminOverview(
   if (!response.ok) {
     console.error("Admin overview API returned an unsuccessful response:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     return {
       ok: false,
@@ -97,11 +83,9 @@ export async function getAdminOverview(
     };
   }
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    console.error("Admin overview API returned invalid JSON:", error);
+  const payload = response.data;
+  if (typeof payload !== "object" || payload === null) {
+    console.error("Admin overview API returned a non-JSON response.");
     return {
       ok: false,
       status: 502,
@@ -133,33 +117,28 @@ export async function exportAdminOverviewCsv(
     };
   }
 
-  const endpoint = apiUrl("admin/exports/overview.csv");
-  if (!endpoint) {
-    return {
-      ok: false,
-      status: 500,
-      message: "The overview export service is not configured correctly.",
-    };
-  }
-
-  if (params.period) endpoint.searchParams.set("period", params.period);
-  if (params.dateFrom) endpoint.searchParams.set("dateFrom", params.dateFrom);
-  if (params.dateTo) endpoint.searchParams.set("dateTo", params.dateTo);
-  if (params.theaterId !== undefined) {
-    endpoint.searchParams.set("theaterId", String(params.theaterId));
-  }
-
-  let response: Response;
+  let response: BackendResponse<ArrayBuffer | null>;
   try {
-    response = await fetch(endpoint, {
-      cache: "no-store",
-      headers: {
-        accept: "text/csv",
-        authorization: `Bearer ${accessToken}`,
+    response = await backendRequest<ArrayBuffer | null>("admin/exports/overview.csv", {
+      accessToken,
+      params: {
+        period: params.period,
+        dateFrom: params.dateFrom,
+        dateTo: params.dateTo,
+        theaterId: params.theaterId,
       },
-      signal: AbortSignal.timeout(CSV_EXPORT_TIMEOUT_MS),
+      headers: { accept: "text/csv, application/json" },
+      responseType: "arraybuffer",
+      timeoutMs: CSV_EXPORT_TIMEOUT_MS,
     });
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return {
+        ok: false,
+        status: 500,
+        message: "The overview export service is not configured correctly.",
+      };
+    }
     console.error("Admin overview CSV export request failed:", error);
     return {
       ok: false,
@@ -169,36 +148,34 @@ export async function exportAdminOverviewCsv(
   }
 
   if (!response.ok) {
-    let payload: unknown;
+    let payload: unknown = null;
     try {
-      payload = await response.json();
+      payload = response.data ? JSON.parse(Buffer.from(response.data).toString("utf8")) : null;
     } catch {
       payload = null;
     }
 
     console.error("Admin overview CSV export failed:", {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
 
-    const message =
-      isRecord(payload) && typeof payload.message === "string"
-        ? payload.message
-        : response.status === 401 || response.status === 403
-          ? "Your staff session is not authorized to export this overview."
-          : `The overview export failed (HTTP ${response.status}). Please try again.`;
+    const fallback =
+      response.status === 401 || response.status === 403
+        ? "Your staff session is not authorized to export this overview."
+        : `The overview export failed (HTTP ${response.status}). Please try again.`;
     return {
       ok: false,
       status: response.status >= 500 ? 502 : response.status,
-      message,
+      message: apiErrorFrom(response.status, payload, fallback).message,
     };
   }
 
-  const contentType = response.headers.get("content-type") ?? "";
-  if (!contentType.toLowerCase().includes("csv") || !response.body) {
+  const contentType = String(response.headers["content-type"] ?? "");
+  if (!contentType.toLowerCase().includes("csv") || !response.data) {
     console.error("Admin overview export returned a non-CSV response:", {
       contentType,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     return {
       ok: false,
@@ -207,5 +184,11 @@ export async function exportAdminOverviewCsv(
     };
   }
 
-  return { ok: true, body: response.body, contentType };
+  const disposition = response.headers["content-disposition"];
+  return {
+    ok: true,
+    body: response.data,
+    contentType,
+    disposition: typeof disposition === "string" && disposition ? disposition : null,
+  };
 }

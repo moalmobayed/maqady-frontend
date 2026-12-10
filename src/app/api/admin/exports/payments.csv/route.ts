@@ -1,7 +1,14 @@
-import { exportAdminPaymentsCsv } from "@/lib/admin/payments/service";
+import { ADMIN_PAYMENT_EXPORT_PARAMS, exportAdminPaymentsCsv } from "@/lib/admin/payments/service";
 
-export async function GET() {
-  const result = await exportAdminPaymentsCsv();
+export async function GET(request: Request) {
+  const incoming = new URL(request.url).searchParams;
+  const params = new URLSearchParams();
+  for (const name of ADMIN_PAYMENT_EXPORT_PARAMS) {
+    const value = incoming.get(name)?.trim();
+    if (value) params.set(name, value);
+  }
+
+  const result = await exportAdminPaymentsCsv(params);
   if (!result.ok) {
     return Response.json(
       { message: result.message },

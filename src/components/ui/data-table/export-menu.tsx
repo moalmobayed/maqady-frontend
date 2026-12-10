@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, LoaderCircle } from "@/components/ui/icons";
-import { useState } from "react";
+import { useState, useId } from "react";
 import { useToast } from "@/components/ui/toast-provider";
 import { addDays, cinemaToday } from "@/lib/cinema-date";
 import { adminHttp, fileNameFrom, saveBlob, toApiError } from "@/lib/http/client";
@@ -41,14 +41,18 @@ export function ExportMenu({
   params = {},
   fallbackFileName,
   periodNote,
+  allTimeLabel = "All time",
 }: {
   path: string;
   params?: Record<string, string | number | null | undefined>;
   fallbackFileName: string;
   /** What the dates apply to, e.g. "booking date" or "sign-up date". */
   periodNote: string;
+  /** The label of the widest choice, for exports that cap it (e.g. "Last 366 days"). */
+  allTimeLabel?: string;
 }) {
   const showToast = useToast();
+  const radioName = useId();
   const [period, setPeriod] = useState<ExportPeriod>("30d");
   const [custom, setCustom] = useState(() => {
     const today = cinemaToday();
@@ -105,13 +109,13 @@ export function ExportMenu({
               <label key={option.value} className="flex min-h-8 cursor-pointer items-center gap-2 text-[13px] text-stone-200">
                 <input
                   type="radio"
-                  name="export-period"
+                  name={radioName}
                   value={option.value}
                   checked={period === option.value}
                   onChange={() => setPeriod(option.value)}
                   className="size-4 accent-orange-500"
                 />
-                {option.label}
+                {option.value === "all" ? allTimeLabel : option.label}
               </label>
             ))}
           </fieldset>

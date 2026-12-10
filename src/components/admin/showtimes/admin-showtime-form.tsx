@@ -13,6 +13,7 @@ import {
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { http } from "@/lib/http/client";
 import {
   formatDemoDate,
   formatDuration,
@@ -64,9 +65,9 @@ function consecutiveDates(first: string, count: number) {
 }
 
 async function fetchJson<T>(url: string): Promise<T> {
-  const response = await fetch(url, { cache: "no-store", headers: { accept: "application/json" } });
-  const payload: unknown = await response.json().catch(() => null);
-  if (!response.ok) {
+  const response = await http.get<unknown>(url, { validateStatus: () => true });
+  const payload = typeof response.data === "string" ? null : response.data;
+  if (response.status < 200 || response.status >= 300) {
     const message =
       typeof payload === "object" && payload !== null && "message" in payload &&
       typeof payload.message === "string"
@@ -205,27 +206,25 @@ export function AdminShowtimeForm() {
   useEffect(() => {
     if (!selectedDates.length || movieBackendId === null || selectedHallId === null) return;
     const controller = new AbortController();
-    fetch("/api/admin/showtime-checks", {
-      method: "POST",
-      cache: "no-store",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        movieId: movieBackendId,
-        hallId: selectedHallId,
-        dates: selectedDates,
-        startTime,
-      }),
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        const payload = await response.json();
-        if (!response.ok) {
-          throw new Error(payload.message ?? "Couldn't check showtime availability.");
+    http
+      .post(
+        "/api/admin/showtime-checks",
+        {
+          movieId: movieBackendId,
+          hallId: selectedHallId,
+          dates: selectedDates,
+          startTime,
+        },
+        { signal: controller.signal, validateStatus: () => true },
+      )
+      .then(({ status, data: payload }) => {
+        if (status < 200 || status >= 300) {
+          throw new Error(payload?.message ?? "Couldn't check showtime availability.");
         }
         setAvailabilityState({ key: availabilityKey, data: payload as AdminShowtimeCheckResult });
       })
       .catch((caught: unknown) => {
-        if (caught instanceof DOMException && caught.name === "AbortError") return;
+        if (controller.signal.aborted) return;
         setAvailabilityState({
           key: availabilityKey,
           error: caught instanceof Error
@@ -289,17 +288,14 @@ export function AdminShowtimeForm() {
         : crypto.randomUUID();
     createRequestRef.current = { signature, key: requestKey };
     try {
-      const response = await fetch("/api/admin/showtimes", {
-        method: "POST",
-        cache: "no-store",
-        headers: {
-          "content-type": "application/json",
-          "Idempotency-Key": requestKey,
-        },
-        body: JSON.stringify(requestBody),
+      const response = await http.post("/api/admin/showtimes", requestBody, {
+        headers: { "Idempotency-Key": requestKey },
+        validateStatus: () => true,
       });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.message ?? "The showtime could not be created.");
+      const payload = response.data;
+      if (response.status < 200 || response.status >= 300) {
+        throw new Error(payload?.message ?? "The showtime could not be created.");
+      }
       setSubmitResult({
         createdCount: payload.createdCount,
         skippedCount: payload.skippedCount,

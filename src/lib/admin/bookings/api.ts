@@ -1,4 +1,6 @@
+import { pageParams, type PageResult, type TableQueryState } from "@/components/ui/data-table";
 import { call } from "@/lib/admin/theaters/api";
+import { adminHttp } from "@/lib/http/client";
 import type {
   AdminBooking,
   BookingEditPreview,
@@ -15,31 +17,27 @@ import type {
   ShowtimeSeatPage,
 } from "./types";
 
-export type BookingFilters = {
-  q?: string;
-  status?: string;
-  method?: string;
-  channel?: string;
-  dateFrom?: string;
-  dateTo?: string;
-};
-
-/** The filters as a query string, without empty ones. */
-export function filterQuery(filters: BookingFilters): string {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(filters)) {
-    if (value) params.set(key, value);
-  }
-  return params.toString();
+/** The API takes a search of 2+ characters; a single character searches nothing yet. */
+export function searchableQ(q: string): string {
+  return q.trim().length >= 2 ? q.trim() : "";
 }
 
 const ref = (reference: string) => encodeURIComponent(reference);
 
 export const bookingsApi = {
-  list: (filters: BookingFilters, cursor: string | null) => {
-    const query = filterQuery(filters);
-    const page = `limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
-    return call<Page<BookingListItem>>("GET", `bookings?${query ? `${query}&` : ""}${page}`);
+  /** One page of the bookings table (page mode: page, pageSize, sort, order, q and the filters). */
+  tablePage: async (state: TableQueryState, signal: AbortSignal): Promise<PageResult<BookingListItem>> => {
+    const { data } = await adminHttp.get<Page<BookingListItem>>("bookings", {
+      params: pageParams({ ...state, q: searchableQ(state.q) }),
+      signal,
+    });
+    return {
+      items: data.items,
+      total: data.total,
+      page: state.page,
+      pageSize: state.pageSize,
+      totalPages: Math.max(1, Math.ceil(data.total / state.pageSize)),
+    };
   },
   summary: () => call<BookingSummary>("GET", "bookings/summary"),
   get: (reference: string) => call<AdminBooking>("GET", `bookings/${ref(reference)}`),
@@ -63,12 +61,6 @@ export const bookingsApi = {
   customers: (q: string) =>
     call<Page<CustomerHit>>("GET", `customers?q=${encodeURIComponent(q)}&limit=6&status=active`),
 };
-
-/** Where the CSV export downloads from, under the same filters as the table. */
-export function exportUrl(filters: BookingFilters): string {
-  const query = filterQuery(filters);
-  return `/api/admin/backend/exports/bookings.csv${query ? `?${query}` : ""}`;
-}
 
 export function ticketUrl(reference: string): string {
   return `/api/admin/backend/bookings/${ref(reference)}/ticket.pdf`;

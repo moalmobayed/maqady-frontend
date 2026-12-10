@@ -1,19 +1,25 @@
 "use client";
 
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Archive } from "@/components/ui/icons";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
+import {
+  useTableQuery,
+  type TableQueryState,
+} from "@/components/ui/data-table";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast-provider";
 import {
   AdminMovieArchiveError,
-  useAdminMoviesInfinite,
+  adminMovieKeys,
+  fetchAdminMoviesTablePage,
   useArchiveAdminMovies,
   useDeleteAdminMovie,
 } from "@/lib/admin/movies/client-queries";
 import {
-  filterAdminMovies,
+  adminMovieStatusOptions,
   isAdminMovieStatus,
 } from "@/lib/admin/movies/queries";
 import type { AdminMovieStatusFilter } from "@/lib/admin/movies/types";
@@ -21,107 +27,70 @@ import {
 } from "./admin-movie-shared";
 import { AdminMoviesListFilters } from "./admin-movies-list-filters";
 import { AdminMoviesListHeader } from "./admin-movies-list-header";
-import { AdminMoviesListLoadState } from "./admin-movies-list-load-state";
-import { AdminMoviesListPagination } from "./admin-movies-list-pagination";
 import { AdminMoviesListTable } from "./admin-movies-list-table";
 
+const MOVIES_TABLE_KEY = [...adminMovieKeys.list, "page"] as const;
+
+const sortOptions = [
+  { value: "createdAt", label: "Date added" },
+  { value: "title", label: "Title" },
+  { value: "releaseDate", label: "Release date" },
+  { value: "status", label: "Status" },
+];
+
+const statusFilterOptions = adminMovieStatusOptions
+  .filter((option) => option.value !== "all")
+  .map((option) => ({ value: option.value, label: option.label }));
+
 export function AdminMoviesList() {
-  const moviesQuery = useAdminMoviesInfinite();
-  const pathname = usePathname();
-  const router = useRouter();
   const searchParams = useSearchParams();
+  const requestedStatus = searchParams.get("status");
+  const table = useTableQuery({
+    queryKey: MOVIES_TABLE_KEY,
+    fetchPage: fetchAdminMoviesTablePage,
+    initial: {
+      q: searchParams.get("q") ?? "",
+      filters: isAdminMovieStatus(requestedStatus) ? { status: requestedStatus } : {},
+    },
+  });
+  // Same cache entry as the table's query: it only reads the status counts that page carries.
+  const countsQuery = useQuery({
+    queryKey: [...MOVIES_TABLE_KEY, table.requestState],
+    queryFn: ({ signal }) => fetchAdminMoviesTablePage(table.requestState, signal),
+    placeholderData: keepPreviousData,
+  });
   const showToast = useToast();
   const archiveMutation = useArchiveAdminMovies();
   const deleteMutation = useDeleteAdminMovie();
   const archiveSubmissionInProgress = useRef(false);
   const deleteSubmissionInProgress = useRef(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [archivedIdsInView, setArchivedIdsInView] = useState<string[]>([]);
-  const [deletedIdsInView, setDeletedIdsInView] = useState<string[]>([]);
   const [requestError, setRequestError] = useState<string | null>(null);
   const [archiveRequest, setArchiveRequest] = useState<{
     ids: string[];
     source: "delete" | "archive";
   } | null>(null);
-  const query = searchParams.get("q") ?? "";
 
-  if (moviesQuery.isPending) {
-    return <AdminMoviesListLoadState isError={false} />;
-  }
-  if (moviesQuery.isError && !moviesQuery.data) {
-    return (
-      <AdminMoviesListLoadState
-        isError
-        message={moviesQuery.error.message}
-        onRetry={() => void moviesQuery.refetch()}
-      />
-    );
-  }
+  const movies = table.rows;
+  const statusFilter = table.state.filters.status;
+  const activeStatus: AdminMovieStatusFilter = isAdminMovieStatus(statusFilter)
+    ? statusFilter
+    : "all";
+  const statusCounts = countsQuery.data?.statusCounts;
+  const counts: Record<AdminMovieStatusFilter, number> | null = statusCounts
+    ? {
+        all:
+          statusCounts.nowShowing +
+          statusCounts.comingSoon +
+          statusCounts.draft +
+          statusCounts.archived,
+        now_showing: statusCounts.nowShowing,
+        coming_soon: statusCounts.comingSoon,
+        draft: statusCounts.draft,
+        archived: statusCounts.archived,
+      }
+    : null;
 
-  const pages = moviesQuery.data?.pages ?? [];
-  const firstPage = pages[0];
-  if (!firstPage) {
-    return (
-      <AdminMoviesListLoadState
-        isError
-        message="The movies service returned no catalog page."
-        onRetry={() => void moviesQuery.refetch()}
-      />
-    );
-  }
-
-  const catalogMovies = pages.flatMap((page) => page.items);
-  const deletedIdsInCatalog = new Set(
-    deletedIdsInView.filter((id) =>
-      catalogMovies.some((movie) => movie.id === id),
-    ),
-  );
-  const loadedMovies = catalogMovies.filter(
-    (movie) => !deletedIdsInCatalog.has(movie.id),
-  );
-  const archivedInView = new Set(archivedIdsInView);
-  const movies = loadedMovies.map((movie) =>
-    archivedInView.has(movie.id) && movie.status !== "archived"
-      ? { ...movie, status: "archived" as const }
-      : movie,
-  );
-  const total = Math.max(0, firstPage.total - deletedIdsInCatalog.size);
-  const requestedStatus = searchParams.get("status");
-  const activeStatus: AdminMovieStatusFilter =
-    requestedStatus === "all" || isAdminMovieStatus(requestedStatus)
-      ? requestedStatus
-      : "all";
-  const counts: Record<AdminMovieStatusFilter, number> = {
-    all: total,
-    now_showing: firstPage.statusCounts.nowShowing,
-    coming_soon: firstPage.statusCounts.comingSoon,
-    draft: firstPage.statusCounts.draft,
-    archived: firstPage.statusCounts.archived,
-  };
-
-  for (const id of archivedIdsInView) {
-    const original = catalogMovies.find((movie) => movie.id === id);
-    if (original && original.status !== "archived") {
-      counts[original.status] = Math.max(0, counts[original.status] - 1);
-      counts.archived += 1;
-    }
-  }
-
-  for (const id of deletedIdsInCatalog) {
-    const original = catalogMovies.find((movie) => movie.id === id);
-    if (original) {
-      const status =
-        archivedInView.has(id) && original.status !== "archived"
-          ? "archived"
-          : original.status;
-      counts[status] = Math.max(0, counts[status] - 1);
-    }
-  }
-
-  const filteredMovies = filterAdminMovies(movies, {
-    status: activeStatus,
-    query,
-  });
   const archiveTitle =
     archiveRequest?.ids.length === 1
       ? movies.find((movie) => movie.id === archiveRequest.ids[0])?.title ??
@@ -129,40 +98,32 @@ export function AdminMoviesList() {
       : `${archiveRequest?.ids.length ?? 0} movies`;
   const isDeleteRequest = archiveRequest?.source === "delete";
 
-  function updateSearchParams(
-    updates: { status?: AdminMovieStatusFilter; q?: string },
-    addHistoryEntry = false,
-  ) {
-    const params = new URLSearchParams(searchParams.toString());
-    if (updates.status !== undefined) {
-      if (updates.status === "all") params.delete("status");
-      else params.set("status", updates.status);
+  function changeTable(next: TableQueryState) {
+    if (
+      next.q !== table.state.q ||
+      JSON.stringify(next.filters) !== JSON.stringify(table.state.filters)
+    ) {
+      setSelectedIds([]);
     }
-    if (updates.q !== undefined) {
-      if (updates.q.trim()) params.set("q", updates.q);
-      else params.delete("q");
-    }
-    const search = params.toString();
-    const url = search ? `${pathname}?${search}` : pathname;
-    const navigate = addHistoryEntry ? router.push : router.replace;
-    navigate(url, { scroll: false });
+    table.setState(next);
+  }
+
+  function changeStatus(status: AdminMovieStatusFilter) {
+    if (status === activeStatus) return;
+    changeTable({
+      ...table.state,
+      filters: { ...table.state.filters, status: status === "all" ? "" : status },
+    });
   }
 
   function toggleVisibleSelection() {
     const allVisibleSelected =
-      filteredMovies.length > 0 &&
-      filteredMovies.every((movie) => selectedIds.includes(movie.id));
+      movies.length > 0 &&
+      movies.every((movie) => selectedIds.includes(movie.id));
     setSelectedIds((current) =>
       allVisibleSelected
-        ? current.filter(
-            (id) => !filteredMovies.some((movie) => movie.id === id),
-          )
-        : [
-            ...new Set([
-              ...current,
-              ...filteredMovies.map((movie) => movie.id),
-            ]),
-          ],
+        ? current.filter((id) => !movies.some((movie) => movie.id === id))
+        : [...new Set([...current, ...movies.map((movie) => movie.id)])],
     );
   }
 
@@ -193,9 +154,6 @@ export function AdminMoviesList() {
         ...result.alreadyArchivedIds,
       ].map(String);
       const idsToArchive = new Set(archivedIds);
-      setArchivedIdsInView((current) => [
-        ...new Set([...current, ...archivedIds]),
-      ]);
       setSelectedIds((current) =>
         current.filter((id) => !idsToArchive.has(id)),
       );
@@ -257,7 +215,6 @@ export function AdminMoviesList() {
     try {
       await deleteMutation.mutateAsync(movieId);
       const deletedId = String(movieId);
-      setDeletedIdsInView((current) => [...new Set([...current, deletedId])]);
       setSelectedIds((current) => current.filter((id) => id !== deletedId));
       setArchiveRequest(null);
       showToast({
@@ -288,26 +245,16 @@ export function AdminMoviesList() {
   }
 
   function clearFilters() {
-    setSelectedIds([]);
-    updateSearchParams({ q: "", status: "all" }, true);
+    changeTable({ ...table.state, q: "", filters: {} });
   }
 
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-5">
-      <AdminMoviesListHeader total={total} />
+      <AdminMoviesListHeader total={counts?.all ?? null} />
       <AdminMoviesListFilters
-        query={query}
         activeStatus={activeStatus}
         counts={counts}
-        onQueryChange={(nextQuery) => {
-          if (nextQuery !== query) setSelectedIds([]);
-          updateSearchParams({ q: nextQuery });
-        }}
-        onStatusChange={(nextStatus) => {
-          if (activeStatus === nextStatus) return;
-          setSelectedIds([]);
-          updateSearchParams({ status: nextStatus }, true);
-        }}
+        onStatusChange={changeStatus}
       />
 
       {selectedIds.length > 0 && (
@@ -317,7 +264,7 @@ export function AdminMoviesList() {
             type="button"
             onClick={() => {
               setRequestError(null);
-              setArchiveRequest({ ids: selectedIds, source: "archive" })
+              setArchiveRequest({ ids: selectedIds, source: "archive" });
             }}
             className="inline-flex min-h-8 items-center gap-2 border border-white/15 px-3 text-xs font-medium text-stone-100 hover:border-orange-400/60"
           >
@@ -327,36 +274,30 @@ export function AdminMoviesList() {
         </div>
       )}
 
-      <div className="overflow-hidden border border-white/[0.08] bg-[#151311]">
-        <AdminMoviesListTable
-          movies={filteredMovies}
-          selectedIds={selectedIds}
-          hasNextPage={Boolean(moviesQuery.hasNextPage)}
-          onToggleVisibleSelection={toggleVisibleSelection}
-          onToggleMovieSelection={toggleMovieSelection}
-          onDelete={(ids) =>
-            {
-              setRequestError(null);
-              setArchiveRequest({ ids, source: "delete" });
-            }
-          }
-          onClearFilters={clearFilters}
-        />
-        <AdminMoviesListPagination
-          matches={filteredMovies.length}
-          loaded={loadedMovies.length}
-          total={total}
-          hasNextPage={Boolean(moviesQuery.hasNextPage)}
-          isLoadingMore={moviesQuery.isFetchingNextPage}
-          pageError={
-            moviesQuery.isFetchNextPageError
-              ? moviesQuery.error.message
-              : undefined
-          }
-          onLoadMore={() => void moviesQuery.fetchNextPage()}
-          onRetry={() => void moviesQuery.fetchNextPage()}
-        />
-      </div>
+      <AdminMoviesListTable
+        movies={movies}
+        total={table.total}
+        pageCount={table.pageCount}
+        state={table.state}
+        onStateChange={changeTable}
+        toolbar={{
+          search: { placeholder: "Search title or credited person" },
+          filters: [{ id: "status", label: "Status", options: statusFilterOptions }],
+          sortOptions,
+        }}
+        isLoading={table.isLoading}
+        isFetching={table.isFetching}
+        error={table.error}
+        onRetry={table.refetch}
+        selectedIds={selectedIds}
+        onToggleVisibleSelection={toggleVisibleSelection}
+        onToggleMovieSelection={toggleMovieSelection}
+        onDelete={(ids) => {
+          setRequestError(null);
+          setArchiveRequest({ ids, source: "delete" });
+        }}
+        onClearFilters={clearFilters}
+      />
 
       <ConfirmationDialog
         open={archiveRequest?.source === "archive"}

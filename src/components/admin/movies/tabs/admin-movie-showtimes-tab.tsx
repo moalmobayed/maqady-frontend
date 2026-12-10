@@ -2,9 +2,19 @@
 
 import { clock12 } from "@/lib/clock";
 import { CalendarDays } from "@/components/ui/icons";
+import { useQuery } from "@tanstack/react-query";
+import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import type { AdminShowtimeItem, AdminShowtimesPage } from "@/lib/admin/showtimes/types";
+import { useState } from "react";
+import {
+  DataTable,
+  initialTableState,
+  pageLocally,
+  type TableQueryState,
+} from "@/components/ui/data-table";
+import { ApiError, http, toApiError } from "@/lib/http/client";
+import { fetchAdminShowtimeDay } from "@/lib/admin/showtimes/schedule-client";
+import type { AdminShowtimeItem } from "@/lib/admin/showtimes/types";
 import type { AdminMovieEditorState, AdminMovieShowtime } from "@/lib/admin/movies/types";
 import type { TheatersData } from "@/lib/theaters/types";
 
@@ -48,102 +58,48 @@ function formatDate(value: string) {
       }).format(date);
 }
 
-async function loadDay(
-  date: string,
-  theaterId: number,
-  movieId: number,
-  signal: AbortSignal,
-): Promise<{ items: AdminShowtimeItem[]; theaterName: string }> {
-  const items: AdminShowtimeItem[] = [];
-  let cursor: string | null = null;
-  let theaterName = "";
-  do {
-    const params = new URLSearchParams({
-      limit: "100",
-      theaterId: String(theaterId),
-      date,
-    });
-    if (cursor) params.set("cursor", cursor);
-    const response = await fetch(`/api/admin/showtimes?${params}`, {
-      cache: "no-store",
-      signal,
-    });
-    const payload: unknown = await response.json();
-    if (!response.ok) {
-      const message =
-        typeof payload === "object" &&
-        payload !== null &&
-        "message" in payload &&
-        typeof payload.message === "string"
-          ? payload.message
-          : "Couldn't load the movie's showtimes.";
-      throw new Error(message);
-    }
-    const page = payload as AdminShowtimesPage;
-    theaterName = page.theater.name;
-    items.push(
-      ...page.items.filter(
-        (item) =>
-          item.movie.id === movieId &&
-          item.status === "scheduled" &&
-          !item.hasStarted &&
-          !item.hasEnded,
-      ),
-    );
-    cursor = page.nextCursor;
-  } while (cursor);
-  return { items, theaterName };
-}
+type MovieShowtimeRow = AdminMovieShowtime & { startsAt: string };
 
 async function loadUpcomingShowtimes(
   movieId: number,
   signal: AbortSignal,
-): Promise<AdminMovieShowtime[]> {
-  const theatersResponse = await fetch("/api/theaters", {
-    cache: "no-store",
-    signal,
-  });
-  const theatersPayload: unknown = await theatersResponse.json();
-  if (!theatersResponse.ok) {
-    const message =
-      typeof theatersPayload === "object" &&
-      theatersPayload !== null &&
-      "error" in theatersPayload &&
-      typeof theatersPayload.error === "string"
-        ? theatersPayload.error
-        : "Couldn't load the theater list.";
-    throw new Error(message);
+): Promise<MovieShowtimeRow[]> {
+  let theaters: TheatersData["items"];
+  try {
+    const { data } = await http.get<TheatersData>("/api/theaters", { signal });
+    theaters = data.items;
+  } catch (error) {
+    const apiError = toApiError(error);
+    throw new ApiError(
+      apiError.message.startsWith("Something went wrong") ? "Couldn't load the theater list." : apiError.message,
+      apiError.status,
+    );
   }
-  const theaters = (theatersPayload as TheatersData).items;
   const days = nextDates(cairoToday(), daysToShow);
   const schedules = await Promise.all(
     theaters.flatMap((theater) =>
-      days.map((date) =>
-        loadDay(date, theater.id, movieId, signal),
-      ),
+      days.map((date) => fetchAdminShowtimeDay(theater.id, date, signal)),
     ),
   );
   return schedules
     .flatMap((schedule) =>
-      schedule.items.map((showtime) => ({
-        showtime,
-        theaterName: schedule.theaterName,
-      })),
+      schedule.items
+        .filter(
+          (item) =>
+            item.movie.id === movieId &&
+            item.status === "scheduled" &&
+            !item.hasStarted &&
+            !item.hasEnded,
+        )
+        .map((showtime) => mapShowtime(showtime, schedule.theater.name)),
     )
-    .sort(
-      (left, right) =>
-        Date.parse(left.showtime.startsAt) -
-        Date.parse(right.showtime.startsAt),
-    )
-    .map(({ showtime, theaterName }) =>
-      mapShowtime(showtime, theaterName),
-    );
+    .sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt));
 }
 
 function mapShowtime(
   showtime: AdminShowtimeItem,
   theaterName: string,
-): AdminMovieShowtime {
+): MovieShowtimeRow {
   return {
     id: String(showtime.id),
     date: showtime.cinemaDate,
@@ -152,7 +108,119 @@ function mapShowtime(
     hall: showtime.hall.name,
     format: showtime.hall.format,
     soldPercent: showtime.soldShare,
+    startsAt: showtime.startsAt,
   };
+}
+
+const sortOptions = [
+  { value: "startsAt", label: "Start time" },
+  { value: "theater", label: "Theater" },
+  { value: "hall", label: "Hall" },
+  { value: "sold", label: "Seats sold" },
+];
+
+const columns: ColumnDef<MovieShowtimeRow>[] = [
+  {
+    id: "date",
+    header: "Date",
+    meta: { label: "Date", sortKey: "startsAt", className: "whitespace-nowrap" },
+    cell: ({ row }) => <span className="text-xs text-stone-300">{formatDate(row.original.date)}</span>,
+  },
+  {
+    id: "time",
+    header: "Time",
+    meta: { label: "Time", className: "whitespace-nowrap" },
+    cell: ({ row }) => <span className="text-xs font-medium tabular-nums text-stone-200">{row.original.time}</span>,
+  },
+  {
+    id: "theater",
+    header: "Theater",
+    meta: { label: "Theater", sortKey: "theater" },
+    cell: ({ row }) => <span className="text-xs text-stone-300">{row.original.theater}</span>,
+  },
+  {
+    id: "hall",
+    header: "Hall",
+    meta: { label: "Hall", sortKey: "hall" },
+    cell: ({ row }) => <span className="text-xs text-stone-400">{row.original.hall}</span>,
+  },
+  {
+    id: "format",
+    header: "Format",
+    meta: { label: "Format" },
+    cell: ({ row }) => <span className="text-xs text-stone-400">{row.original.format}</span>,
+  },
+  {
+    id: "sold",
+    header: "Sold",
+    meta: { label: "Sold", sortKey: "sold", className: "w-[36%] min-w-48" },
+    cell: ({ row }) => (
+      <div className="flex items-center gap-2">
+        <div
+          role="img"
+          aria-label={`${row.original.soldPercent}% seats sold`}
+          className="h-1.5 min-w-20 flex-1 bg-white/[0.08]"
+        >
+          <div
+            className={`h-full ${soldBarColor(row.original.soldPercent)}`}
+            style={{ width: `${row.original.soldPercent}%` }}
+          />
+        </div>
+        <span className="w-9 text-right text-[10px] tabular-nums text-stone-400">
+          {row.original.soldPercent}%
+        </span>
+      </div>
+    ),
+  },
+];
+
+function MovieShowtimesTable({ showtimes }: { showtimes: MovieShowtimeRow[] }) {
+  const [state, setState] = useState<TableQueryState>(() =>
+    initialTableState({ sort: "startsAt", order: "asc", pageSize: 10 }),
+  );
+  const page = pageLocally(showtimes, state, {
+    sortBy: {
+      startsAt: (row) => row.startsAt,
+      theater: (row) => row.theater,
+      hall: (row) => row.hall,
+      sold: (row) => row.soldPercent,
+    },
+    filterBy: {
+      theater: (row) => row.theater,
+      format: (row) => row.format,
+    },
+  });
+  const theaterOptions = [...new Set(showtimes.map((row) => row.theater))].sort().map((name) => ({ value: name, label: name }));
+  const formatOptions = [...new Set(showtimes.map((row) => row.format))].sort().map((format) => ({ value: format, label: format }));
+
+  return (
+    <DataTable
+      caption="Upcoming showtimes for this movie"
+      storageKey="admin-movie-showtimes"
+      columns={columns}
+      rows={page.items}
+      total={page.total}
+      pageCount={page.totalPages}
+      state={{ ...state, page: page.page }}
+      onStateChange={(next) =>
+        setState((current) =>
+          next.pageSize === current.pageSize && next.sort === current.sort &&
+          next.order === current.order && JSON.stringify(next.filters) === JSON.stringify(current.filters)
+            ? next
+            : { ...next, page: 1 },
+        )
+      }
+      toolbar={{
+        filters: [
+          { id: "theater", label: "Theater", options: theaterOptions },
+          { id: "format", label: "Format", options: formatOptions },
+        ],
+        sortOptions,
+      }}
+      getRowId={(row) => row.id}
+      emptyMessage="No showtimes match these filters."
+    />
+  );
 }
 
 export function AdminMovieShowtimesTab({
@@ -161,37 +229,17 @@ export function AdminMovieShowtimesTab({
   movie: AdminMovieEditorState;
 }) {
   const persistedMovieId = movie.id;
-  const [result, setResult] = useState<{
-    movieId: number;
-    showtimes?: AdminMovieShowtime[];
-    error?: string;
-  } | null>(null);
-
-  useEffect(() => {
-    if (persistedMovieId === null) return;
-    const controller = new AbortController();
-    loadUpcomingShowtimes(persistedMovieId, controller.signal)
-      .then((showtimes) => {
-        setResult({
-          movieId: persistedMovieId,
-          showtimes,
-        });
-      })
-      .catch((caught: unknown) => {
-        if (caught instanceof DOMException && caught.name === "AbortError") return;
-        setResult({
-          movieId: persistedMovieId,
-          error:
-            caught instanceof Error
-              ? caught.message
-              : "Couldn't load the movie's showtimes.",
-        });
-      });
-    return () => controller.abort();
-  }, [persistedMovieId]);
-
-  const activeResult = result?.movieId === movie.id ? result : null;
-  const showtimes = activeResult?.showtimes ?? [];
+  const query = useQuery({
+    queryKey: ["admin", "movies", "upcoming-showtimes", persistedMovieId],
+    queryFn: ({ signal }) => loadUpcomingShowtimes(persistedMovieId as number, signal),
+    enabled: persistedMovieId !== null,
+  });
+  const activeResult = query.isPending
+    ? null
+    : query.isError
+      ? { error: query.error.message || "Couldn't load the movie's showtimes." }
+      : { error: undefined };
+  const showtimes = query.data ?? [];
   const theaters = [...new Set(showtimes.map((showtime) => showtime.theater))];
 
   return (
@@ -243,57 +291,8 @@ export function AdminMovieShowtimesTab({
           {activeResult.error}
         </p>
       ) : showtimes.length > 0 ? (
-        <div className="overflow-x-auto">
-          <table className="admin-data-table w-full min-w-[700px] text-left">
-            <thead className="border-b border-white/[0.06] text-[9px] uppercase tracking-[0.16em] text-stone-500">
-              <tr>
-                <th scope="col" className="px-4 py-3">Date</th>
-                <th scope="col" className="px-4 py-3">Time</th>
-                <th scope="col" className="px-4 py-3">Theater</th>
-                <th scope="col" className="px-4 py-3">Hall</th>
-                <th scope="col" className="px-4 py-3">Format</th>
-                <th scope="col" className="w-[36%] px-4 py-3">Sold</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/[0.05]">
-              {showtimes.map((showtime) => (
-                <tr key={showtime.id} className="hover:bg-white/[0.02]">
-                  <td className="whitespace-nowrap px-4 py-3 text-xs text-stone-300">
-                    {formatDate(showtime.date)}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-xs font-medium tabular-nums text-stone-200">
-                    {showtime.time}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-stone-300">
-                    {showtime.theater}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-stone-400">
-                    {showtime.hall}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-stone-400">
-                    {showtime.format}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <div
-                        role="img"
-                        aria-label={`${showtime.soldPercent}% seats sold`}
-                        className="h-1.5 min-w-20 flex-1 bg-white/[0.08]"
-                      >
-                        <div
-                          className={`h-full ${soldBarColor(showtime.soldPercent)}`}
-                          style={{ width: `${showtime.soldPercent}%` }}
-                        />
-                      </div>
-                      <span className="w-9 text-right text-[10px] tabular-nums text-stone-400">
-                        {showtime.soldPercent}%
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="p-3 sm:p-4">
+          <MovieShowtimesTable showtimes={showtimes} />
         </div>
       ) : (
         <div className="px-6 py-14 text-center">

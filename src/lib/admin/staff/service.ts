@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { ACCESS_TOKEN_COOKIE, apiUrl } from "@/lib/auth/session-tokens";
+import { ACCESS_TOKEN_COOKIE } from "@/lib/auth/session-tokens";
+import { backendRequest, BackendUnreachableError, type BackendResponse } from "@/lib/http/server";
 import {
   isAdminStaff,
   isAdminStaffInvitation,
@@ -12,8 +13,6 @@ import {
   type AdminStaffPage,
   type AdminStaffUpdatePayload,
 } from "./types";
-
-const REQUEST_TIMEOUT_MS = 15_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -103,11 +102,18 @@ function getRequestFailureMessage(status: number): string {
   return `The staff service couldn't complete this request (HTTP ${status}).`;
 }
 
+type StaffRequest = {
+  method?: "GET" | "POST" | "PATCH";
+  params?: URLSearchParams;
+  data?: unknown;
+  headers?: Record<string, string>;
+};
+
 async function requestAdminStaff<T>(
-  endpoint: URL | null,
+  path: string,
   label: string,
   isValid: (value: unknown) => value is T,
-  init?: RequestInit,
+  request: StaffRequest = {},
 ): Promise<AdminStaffApiResult<T>> {
   const accessToken = (await cookies()).get(ACCESS_TOKEN_COOKIE)?.value;
   if (!accessToken) {
@@ -118,27 +124,17 @@ async function requestAdminStaff<T>(
     };
   }
 
-  if (!endpoint) {
-    return {
-      ok: false,
-      status: 500,
-      message: "The staff service is not configured correctly.",
-    };
-  }
-
-  let response: Response;
+  let response: BackendResponse;
   try {
-    const headers = new Headers(init?.headers);
-    headers.set("accept", "application/json");
-    headers.set("authorization", `Bearer ${accessToken}`);
-
-    response = await fetch(endpoint, {
-      ...init,
-      cache: "no-store",
-      headers,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    response = await backendRequest(path, { ...request, accessToken });
   } catch (error) {
+    if (error instanceof BackendUnreachableError && error.reason === "not_configured") {
+      return {
+        ok: false,
+        status: 500,
+        message: "The staff service is not configured correctly.",
+      };
+    }
     console.error(`Admin staff ${label} request failed:`, error);
     return {
       ok: false,
@@ -147,22 +143,22 @@ async function requestAdminStaff<T>(
     };
   }
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    console.error(`Admin staff ${label} API returned invalid JSON:`, error);
-    return {
-      ok: false,
-      status: 502,
-      message: "The staff service returned an unreadable response.",
-    };
+  const payload = response.data;
+  if (typeof payload !== "object" || payload === null) {
+    console.error(`Admin staff ${label} API returned a non-JSON response.`);
+    if (response.ok) {
+      return {
+        ok: false,
+        status: 502,
+        message: "The staff service returned an unreadable response.",
+      };
+    }
   }
 
   if (!response.ok) {
     console.error(`Admin staff ${label} API returned an unsuccessful response:`, {
       status: response.status,
-      requestId: response.headers.get("x-request-id"),
+      requestId: response.headers["x-request-id"],
     });
     const message =
       getApiErrorMessage(payload) ??
@@ -188,16 +184,15 @@ async function requestAdminStaff<T>(
   return { ok: true, data: payload };
 }
 
+/** One page of the staff directory; `params` are the page, sort and filters to forward. */
 export async function getAdminStaffPage(
-  cursor?: string,
+  params: URLSearchParams,
 ): Promise<AdminStaffApiResult<AdminStaffPage>> {
-  const endpoint = apiUrl("admin/staff");
-  if (cursor && endpoint) endpoint.searchParams.set("cursor", cursor);
-
   return requestAdminStaff(
-    endpoint,
+    "admin/staff",
     "list",
     isAdminStaffPage,
+    { params },
   );
 }
 
@@ -206,16 +201,13 @@ export async function createAdminStaff(
   idempotencyKey: string,
 ): Promise<AdminStaffApiResult<AdminStaff>> {
   return requestAdminStaff(
-    apiUrl("admin/staff"),
+    "admin/staff",
     "creation",
     isAdminStaff,
     {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "idempotency-key": idempotencyKey,
-      },
-      body: JSON.stringify(payload),
+      headers: { "idempotency-key": idempotencyKey },
+      data: payload,
     },
   );
 }
@@ -225,14 +217,10 @@ export async function updateAdminStaff(
   payload: AdminStaffUpdatePayload,
 ): Promise<AdminStaffApiResult<AdminStaff>> {
   return requestAdminStaff(
-    apiUrl(`admin/staff/${id}`),
+    `admin/staff/${id}`,
     `update ${id}`,
     isAdminStaff,
-    {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    },
+    { method: "PATCH", data: payload },
   );
 }
 
@@ -240,7 +228,7 @@ export async function resendAdminStaffInvitation(
   id: number,
 ): Promise<AdminStaffApiResult<AdminStaffInvitation>> {
   return requestAdminStaff(
-    apiUrl(`admin/staff/${id}/invitations`),
+    `admin/staff/${id}/invitations`,
     `invitation ${id}`,
     isAdminStaffInvitation,
     { method: "POST" },

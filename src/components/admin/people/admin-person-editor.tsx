@@ -12,6 +12,7 @@ import {
 } from "react";
 import { useToast } from "@/components/ui/toast-provider";
 import { useUploadAdminPersonPhoto } from "@/lib/admin/people/client-queries";
+import { http } from "@/lib/http/client";
 import {
   isAdminPersonCreated,
   isAdminPersonDetail,
@@ -155,28 +156,25 @@ export function AdminPersonEditor({
     setIsSubmitting(true);
     setSubmitError(null);
     try {
-      const response = await fetch(
-        person ? `/api/admin/people/${person.id}` : "/api/admin/people",
-        {
-          method: person ? "PATCH" : "POST",
-          headers: {
-            accept: "application/json",
-            "content-type": "application/json",
-            "Idempotency-Key": idempotencyKey.current ?? crypto.randomUUID(),
-          },
-          body: serializedPayload,
+      const response = await http.request<unknown>({
+        url: person ? `/api/admin/people/${person.id}` : "/api/admin/people",
+        method: person ? "PATCH" : "POST",
+        headers: {
+          "content-type": "application/json",
+          "Idempotency-Key": idempotencyKey.current ?? crypto.randomUUID(),
         },
-      );
+        data: serializedPayload,
+        // Every status resolves; the checks below turn a refusal into its message.
+        validateStatus: () => true,
+      });
 
-      let responseBody: unknown;
-      try {
-        responseBody = await response.json();
-      } catch (error) {
-        console.error("Person mutation API returned invalid JSON:", error);
+      const responseBody = response.data;
+      if (typeof responseBody === "string") {
+        console.error("Person mutation API returned invalid JSON.");
         throw new Error("The people service returned an unreadable response.");
       }
 
-      if (!response.ok) {
+      if (response.status < 200 || response.status >= 300) {
         const message =
           typeof responseBody === "object" &&
           responseBody !== null &&

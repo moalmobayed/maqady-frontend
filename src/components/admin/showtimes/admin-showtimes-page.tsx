@@ -2,13 +2,24 @@
 
 import { clock12 } from "@/lib/clock";
 import { CalendarDays, Clock3, List, LoaderCircle, Rows3 } from "@/components/ui/icons";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import {
+  DataTable,
+  initialTableState,
+  pageLocally,
+  type TableQueryState,
+} from "@/components/ui/data-table";
+import { ADMIN_SHOWTIME_SCHEDULE_KEY, fetchAdminShowtimeDay } from "@/lib/admin/showtimes/schedule-client";
 import type { AdminShowtimeItem, AdminShowtimesPage } from "@/lib/admin/showtimes/types";
 import type { AdminShowtime } from "@/lib/admin/showtimes/demo-data";
 import { formatDemoDate, minutesAfterMidnight } from "@/lib/admin/showtimes/demo-data";
 import { AdminShowtimeDetailDrawer } from "./admin-showtime-detail-drawer";
 
+/** The schedule shown; the page has no theater picker yet. */
+const THEATER_ID = 1;
 const timelineStart = 12 * 60;
 const timelineMinutes = 14 * 60;
 const timelineLabels = ["12:00", "14:00", "16:00", "18:00", "20:00", "22:00", "00:00", "02:00"];
@@ -110,77 +121,145 @@ function ShowtimeTimeline({
   );
 }
 
+const showtimeSortOptions = [
+  { value: "startsAt", label: "Start time" },
+  { value: "movie", label: "Movie" },
+  { value: "hall", label: "Hall" },
+  { value: "sold", label: "Seats sold" },
+  { value: "status", label: "Status" },
+];
+
+function showtimeColumns(onSelectShowtime: (showtime: AdminShowtime) => void): ColumnDef<AdminShowtimeItem>[] {
+  return [
+    {
+      id: "time",
+      header: "Time",
+      meta: { label: "Time", sortKey: "startsAt", className: "whitespace-nowrap" },
+      cell: ({ row }) => {
+        const showtime = toAdminShowtime(row.original);
+        return <span className="font-mono text-xs text-stone-200">{clock12(showtime.startsAt)}–{clock12(showtime.endsAt)}</span>;
+      },
+    },
+    {
+      id: "movie",
+      header: "Movie",
+      meta: { label: "Movie", sortKey: "movie", alwaysVisible: true, className: "min-w-[200px]" },
+      cell: ({ row }) => (
+        <button
+          type="button"
+          onClick={() => onSelectShowtime(toAdminShowtime(row.original))}
+          className="text-left text-xs font-medium text-stone-100 hover:text-orange-200"
+        >
+          {row.original.movie.title}
+        </button>
+      ),
+    },
+    {
+      id: "hall",
+      header: "Hall",
+      meta: { label: "Hall", sortKey: "hall", className: "whitespace-nowrap" },
+      cell: ({ row }) => <span className="text-xs text-stone-300">{row.original.hall.name} · {row.original.hall.format}</span>,
+    },
+    {
+      id: "sold",
+      header: "Sold",
+      meta: { label: "Sold", sortKey: "sold", className: "min-w-[150px]" },
+      cell: ({ row }) => (
+        <div className="flex items-center gap-2 text-xs text-stone-300">
+          <span className="h-1.5 flex-1 bg-white/10"><span className="block h-full bg-[#f2601e]" style={{ width: `${row.original.soldShare}%` }} /></span>
+          <span className="w-12 text-right tabular-nums">{row.original.seatsSold}/{row.original.seatCapacity}</span>
+        </div>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      meta: { label: "Status", sortKey: "status" },
+      cell: ({ row }) => (
+        <span className="inline-flex border border-emerald-500/20 bg-emerald-500/[0.08] px-2 py-1 text-[10px] text-emerald-200">{row.original.status}</span>
+      ),
+    },
+    {
+      id: "reference",
+      header: "Reference",
+      meta: { label: "Reference" },
+      cell: ({ row }) => <span className="font-mono text-[10px] text-stone-500">#{row.original.id}</span>,
+    },
+  ];
+}
+
 function ShowtimeTable({ data, onSelectShowtime }: { data: AdminShowtimesPage; onSelectShowtime: (showtime: AdminShowtime) => void }) {
+  const [state, setState] = useState<TableQueryState>(() => initialTableState({ sort: "startsAt", order: "asc" }));
+  const page = pageLocally(data.items, state, {
+    sortBy: {
+      startsAt: (item) => item.startsAt,
+      movie: (item) => item.movie.title,
+      hall: (item) => item.hall.name,
+      sold: (item) => item.soldShare,
+      status: (item) => item.status,
+    },
+    filterBy: {
+      hallId: (item) => String(item.hall.id),
+      status: (item) => item.status,
+    },
+    searchText: (item) => `${item.movie.title} ${item.hall.name} #${item.id}`,
+  });
+  const statuses = [...new Set(data.items.map((item) => item.status))].sort();
+
   return (
-    <div className="overflow-x-auto border border-white/[0.08] bg-[#151311]">
-      <table className="admin-data-table w-full min-w-[760px] text-left">
-        <thead><tr className="text-[10px] font-medium uppercase tracking-[0.12em] text-stone-400"><th>Time</th><th>Movie</th><th>Hall</th><th>Sold</th><th>Status</th><th>Reference</th></tr></thead>
-        <tbody>
-          {data.items.map((item) => {
-            const showtime = toAdminShowtime(item);
-            return (
-              <tr key={item.id} className="text-xs text-stone-300">
-                <td className="whitespace-nowrap font-mono text-stone-200">{clock12(showtime.startsAt)}–{clock12(showtime.endsAt)}</td>
-                <th scope="row" className="min-w-[200px] text-left font-medium text-stone-100"><button type="button" onClick={() => onSelectShowtime(showtime)} className="text-left hover:text-orange-200">{showtime.movie}</button></th>
-                <td className="whitespace-nowrap">{showtime.hall} · {item.hall.format}</td>
-                <td className="min-w-[150px]"><div className="flex items-center gap-2"><span className="h-1.5 flex-1 bg-white/10"><span className="block h-full bg-[#f2601e]" style={{ width: `${item.soldShare}%` }} /></span><span className="w-12 text-right tabular-nums">{item.seatsSold}/{item.seatCapacity}</span></div></td>
-                <td><span className="inline-flex border border-emerald-500/20 bg-emerald-500/[0.08] px-2 py-1 text-[10px] text-emerald-200">{item.status}</span></td>
-                <td className="font-mono text-[10px] text-stone-500">#{item.id}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      caption="Showtimes for the selected date"
+      storageKey="admin-showtimes"
+      columns={showtimeColumns(onSelectShowtime)}
+      rows={page.items}
+      total={page.total}
+      pageCount={page.totalPages}
+      state={{ ...state, page: page.page }}
+      onStateChange={(next) =>
+        setState((current) =>
+          next.pageSize === current.pageSize && next.sort === current.sort &&
+          next.order === current.order && next.q === current.q &&
+          JSON.stringify(next.filters) === JSON.stringify(current.filters)
+            ? next
+            : { ...next, page: 1 },
+        )
+      }
+      toolbar={{
+        search: { placeholder: "Search movie, hall or reference" },
+        filters: [
+          { id: "hallId", label: "Hall", options: data.halls.map((hall) => ({ value: String(hall.id), label: hall.name })) },
+          { id: "status", label: "Status", options: statuses.map((status) => ({ value: status, label: status })) },
+        ],
+        sortOptions: showtimeSortOptions,
+      }}
+      getRowId={(item) => String(item.id)}
+      emptyMessage="No showtimes match these filters."
+    />
   );
 }
 
 export function AdminShowtimesPage() {
+  const queryClient = useQueryClient();
   const [selectedDate, setSelectedDate] = useState(cairoDate);
   const [view, setView] = useState<"timeline" | "list">("timeline");
-  const [data, setData] = useState<AdminShowtimesPage | null>(null);
   const [selectedShowtime, setSelectedShowtime] = useState<AdminShowtime | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch(`/api/admin/showtimes?limit=20&theaterId=1&date=${encodeURIComponent(selectedDate)}`, { cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
-        const payload = await response.json();
-        if (!response.ok) throw new Error(payload.message ?? "Couldn't load showtimes.");
-        setData(payload as AdminShowtimesPage);
-      })
-      .catch((caught: unknown) => {
-        if (caught instanceof DOMException && caught.name === "AbortError") return;
-        setError(caught instanceof Error ? caught.message : "Couldn't load showtimes.");
-      })
-      .finally(() => setLoading(false));
-    return () => controller.abort();
-  }, [selectedDate]);
-
-  async function loadMore() {
-    if (!data?.nextCursor || loadingMore) return;
-    setLoadingMore(true);
-    try {
-      const response = await fetch(`/api/admin/showtimes?limit=20&theaterId=1&date=${encodeURIComponent(selectedDate)}&cursor=${encodeURIComponent(data.nextCursor)}`, { cache: "no-store" });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.message ?? "Couldn't load more showtimes.");
-      const next = payload as AdminShowtimesPage;
-      setData((current) => current ? { ...next, items: [...current.items, ...next.items] } : next);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Couldn't load more showtimes.");
-    } finally {
-      setLoadingMore(false);
-    }
-  }
+  const schedule = useQuery({
+    queryKey: [...ADMIN_SHOWTIME_SCHEDULE_KEY, THEATER_ID, selectedDate],
+    queryFn: ({ signal }) => fetchAdminShowtimeDay(THEATER_ID, selectedDate, signal),
+    placeholderData: keepPreviousData,
+  });
+  const data = schedule.data ?? null;
+  const loading = schedule.isPending || (schedule.isPlaceholderData && schedule.isFetching);
+  const error = schedule.isError ? schedule.error.message : null;
 
   function selectDate(date: string) {
-    setLoading(true);
-    setError(null);
     setSelectedShowtime(null);
     setSelectedDate(date);
+  }
+
+  function closeShowtime() {
+    setSelectedShowtime(null);
+    void queryClient.invalidateQueries({ queryKey: ADMIN_SHOWTIME_SCHEDULE_KEY });
   }
 
   return (
@@ -214,13 +293,17 @@ export function AdminShowtimesPage() {
       <p className="inline-flex items-center gap-2 text-[10px] text-stone-500"><Clock3 aria-hidden="true" className="size-3.5" />Times shown in Cairo local time</p>
 
       {loading ? <div className="flex min-h-48 items-center justify-center border border-white/[0.08] text-xs text-stone-400"><LoaderCircle aria-hidden="true" className="mr-2 size-4 animate-spin" />Loading showtimes...</div> :
-        error ? <p role="alert" className="border border-red-500/25 bg-red-500/[0.06] px-4 py-8 text-center text-sm text-red-200">{error}</p> :
-        data ? (data.items.length ? <>
-          {view === "timeline" ? <ShowtimeTimeline data={data} onSelectShowtime={setSelectedShowtime} /> : <ShowtimeTable data={data} onSelectShowtime={setSelectedShowtime} />}
-          {data.nextCursor ? <button type="button" disabled={loadingMore} onClick={loadMore} className="min-h-10 border border-white/[0.1] px-4 text-xs text-stone-300 hover:bg-white/[0.05] disabled:opacity-50">{loadingMore ? "Loading..." : "Load more"}</button> : null}
-        </> : <p className="border border-white/[0.08] px-5 py-12 text-center text-sm text-stone-400">No showtimes are scheduled for this date.</p>) : null}
+        error ? (
+          <div role="alert" className="border border-red-500/25 bg-red-500/[0.06] px-4 py-8 text-center text-sm text-red-200">
+            <p>{error}</p>
+            <button type="button" onClick={() => void schedule.refetch()} className="mt-3 inline-flex min-h-9 items-center border border-red-300/30 px-3 text-xs hover:bg-red-400/10">Try again</button>
+          </div>
+        ) :
+        data ? (data.items.length ? (
+          view === "timeline" ? <ShowtimeTimeline data={data} onSelectShowtime={setSelectedShowtime} /> : <ShowtimeTable key={selectedDate} data={data} onSelectShowtime={setSelectedShowtime} />
+        ) : <p className="border border-white/[0.08] px-5 py-12 text-center text-sm text-stone-400">No showtimes are scheduled for this date.</p>) : null}
 
-      <AdminShowtimeDetailDrawer showtime={selectedShowtime} date={selectedDate} theater={data?.theater.name ?? "Maqady"} onClose={() => setSelectedShowtime(null)} />
+      <AdminShowtimeDetailDrawer showtime={selectedShowtime} date={selectedDate} theater={data?.theater.name ?? "Maqady"} onClose={closeShowtime} />
     </div>
   );
 }

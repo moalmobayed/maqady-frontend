@@ -50,7 +50,7 @@ function errorOf(status: number, payload: unknown): AdminApiError {
   );
 }
 
-async function call<T>(
+export async function call<T>(
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
   path: string,
   body?: unknown,

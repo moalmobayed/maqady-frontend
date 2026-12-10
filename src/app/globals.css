@@ -543,3 +543,65 @@ button:has(> svg:only-child):not([class^="bg-"]):not([class*=" bg-"]):focus-visi
     animation: none;
   }
 }
+
+/* Scan tickets: the moving scan line, and the result banner's pop and shake. */
+@keyframes maqady-scan-line {
+  0%,
+  100% {
+    top: 8%;
+  }
+  50% {
+    top: 88%;
+  }
+}
+
+@keyframes maqady-pop {
+  0% {
+    transform: scale(0.7);
+  }
+  60% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes maqady-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+.maqady-scan-line {
+  animation: maqady-scan-line 2.6s ease-in-out infinite;
+}
+
+.maqady-pop {
+  animation: maqady-pop 0.35s ease both;
+}
+
+.maqady-shake {
+  animation: maqady-shake 0.4s ease both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .maqady-scan-line,
+  .maqady-pop,
+  .maqady-shake {
+    animation: none;
+  }
+}

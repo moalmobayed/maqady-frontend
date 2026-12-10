@@ -34,8 +34,8 @@
   uploads, and persistent YouTube video additions.
 - Cast & crew supports adding/removing people, assigning supported roles,
   character names, and ordering credits.
-- Showtimes displays the movie's schedule and allows adding a local preview
-  row.
+- Showtimes displays the movie's upcoming schedule from the authenticated
+  admin showtime list.
 - Publishing edits draft/coming-soon/now-showing/archived state, home-carousel
   feature, hero trailer, ticket-sale date, and hide-after date.
 - Archive from publishing requires confirmation. Archived records remain
@@ -59,8 +59,10 @@
   transition returns `409 CONFLICT`; publishing without a synopsis, runtime,
   release date, and genre returns `409 MOVIE_NOT_PUBLISHABLE`. The backend
   accepts an optional `Idempotency-Key`; the editor sends one. Carousel
-  settings, credits, showtimes, and unsupported media options remain local
-  previews.
+  settings, credits, and unsupported media options remain local previews.
+  The movie editor's Showtimes tab reads scheduled showtimes for theater 1
+  over the next three cinema dates; creation is handled through the admin
+  showtime scheduler.
 - Bulk archive uses `PATCH /api/v1/admin/movies` with exactly `movieIds` and
   `status: "archived"`. The endpoint is transactional; missing IDs fail the
   entire operation, while `alreadyArchivedIds` are treated as successful
@@ -75,7 +77,7 @@
   updates use `PATCH /api/v1/admin/movies/{movieId}/photos/{photoId}` for
   `kind`, `caption`, `position`, and `isBackdrop`. Ordering/backdrop selection,
   backdrop files,
-  video file uploads, credits, showtimes, and publishing changes remain local
+  video file uploads, credits, and publishing changes remain local
   previews. UI feedback must distinguish persisted photo uploads from local
   preview changes.
 - YouTube video additions for persisted movies send `url`, `title`, `kind`,

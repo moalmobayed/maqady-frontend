@@ -753,7 +753,7 @@ export function AdminMovieEditor({
           <AdminMovieCastCrewTab movie={movie} onChange={updateMovie} />
         )}
         {activeTab === "showtimes" && (
-          <AdminMovieShowtimesTab movie={movie} onChange={updateMovie} />
+          <AdminMovieShowtimesTab movie={movie} />
         )}
         {activeTab === "publishing" && (
           <AdminMoviePublishingTab movie={movie} onChange={updateMovie} />

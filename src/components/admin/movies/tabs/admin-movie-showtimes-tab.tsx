@@ -1,25 +1,33 @@
 "use client";
 
-import { CalendarDays, Plus } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { Modal } from "@/components/ui/modal";
-import { useToast } from "@/components/ui/toast-provider";
-import type {
-  AdminMovieEditorState,
-  AdminMovieShowtime,
-} from "@/lib/admin/movies/types";
-import {
-  AdminMovieField,
-  AdminMovieSectionHeading,
-  adminMovieInputClassName,
-} from "../admin-movie-form-controls";
+import { CalendarDays } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import type { AdminShowtimeItem, AdminShowtimesPage } from "@/lib/admin/showtimes/types";
+import type { AdminMovieEditorState, AdminMovieShowtime } from "@/lib/admin/movies/types";
+import type { TheatersData } from "@/lib/theaters/types";
 
-const theaterOptions = [
-  { theater: "Zamalek", halls: ["Hall 1", "Hall 2", "Hall 3"] },
-  { theater: "Maadi", halls: ["Hall 1", "Hall 2"] },
-  { theater: "New Cairo", halls: ["Hall 1", "Hall 2", "Hall 4"] },
-  { theater: "Heliopolis", halls: ["Hall 1", "Hall 3"] },
-];
+const daysToShow = 3;
+
+function cairoToday() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Cairo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function nextDates(start: string, count: number) {
+  const startTime = new Date(`${start}T00:00:00.000Z`).getTime();
+  return Array.from({ length: count }, (_, index) =>
+    new Date(startTime + index * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10),
+  );
+}
 
 function soldBarColor(percent: number) {
   if (percent >= 85) return "bg-orange-500";
@@ -28,101 +36,212 @@ function soldBarColor(percent: number) {
 }
 
 function formatDate(value: string) {
-  if (!value) return "";
-  const date = new Date(`${value}T00:00:00`);
+  const date = new Date(`${value}T00:00:00.000Z`);
   return Number.isNaN(date.getTime())
     ? value
     : new Intl.DateTimeFormat("en-GB", {
+        timeZone: "UTC",
         weekday: "short",
         day: "numeric",
         month: "short",
       }).format(date);
 }
 
-function todayDateValue() {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+async function loadDay(
+  date: string,
+  theaterId: number,
+  movieId: number,
+  signal: AbortSignal,
+): Promise<{ items: AdminShowtimeItem[]; theaterName: string }> {
+  const items: AdminShowtimeItem[] = [];
+  let cursor: string | null = null;
+  let theaterName = "";
+  do {
+    const params = new URLSearchParams({
+      limit: "100",
+      theaterId: String(theaterId),
+      date,
+    });
+    if (cursor) params.set("cursor", cursor);
+    const response = await fetch(`/api/admin/showtimes?${params}`, {
+      cache: "no-store",
+      signal,
+    });
+    const payload: unknown = await response.json();
+    if (!response.ok) {
+      const message =
+        typeof payload === "object" &&
+        payload !== null &&
+        "message" in payload &&
+        typeof payload.message === "string"
+          ? payload.message
+          : "Couldn't load the movie's showtimes.";
+      throw new Error(message);
+    }
+    const page = payload as AdminShowtimesPage;
+    theaterName = page.theater.name;
+    items.push(
+      ...page.items.filter(
+        (item) =>
+          item.movie.id === movieId &&
+          item.status === "scheduled" &&
+          !item.hasStarted &&
+          !item.hasEnded,
+      ),
+    );
+    cursor = page.nextCursor;
+  } while (cursor);
+  return { items, theaterName };
+}
+
+async function loadUpcomingShowtimes(
+  movieId: number,
+  signal: AbortSignal,
+): Promise<AdminMovieShowtime[]> {
+  const theatersResponse = await fetch("/api/theaters", {
+    cache: "no-store",
+    signal,
+  });
+  const theatersPayload: unknown = await theatersResponse.json();
+  if (!theatersResponse.ok) {
+    const message =
+      typeof theatersPayload === "object" &&
+      theatersPayload !== null &&
+      "error" in theatersPayload &&
+      typeof theatersPayload.error === "string"
+        ? theatersPayload.error
+        : "Couldn't load the theater list.";
+    throw new Error(message);
+  }
+  const theaters = (theatersPayload as TheatersData).items;
+  const days = nextDates(cairoToday(), daysToShow);
+  const schedules = await Promise.all(
+    theaters.flatMap((theater) =>
+      days.map((date) =>
+        loadDay(date, theater.id, movieId, signal),
+      ),
+    ),
+  );
+  return schedules
+    .flatMap((schedule) =>
+      schedule.items.map((showtime) => ({
+        showtime,
+        theaterName: schedule.theaterName,
+      })),
+    )
+    .sort(
+      (left, right) =>
+        Date.parse(left.showtime.startsAt) -
+        Date.parse(right.showtime.startsAt),
+    )
+    .map(({ showtime, theaterName }) =>
+      mapShowtime(showtime, theaterName),
+    );
+}
+
+function mapShowtime(
+  showtime: AdminShowtimeItem,
+  theaterName: string,
+): AdminMovieShowtime {
+  return {
+    id: String(showtime.id),
+    date: showtime.cinemaDate,
+    time: showtime.startTime,
+    theater: theaterName,
+    hall: showtime.hall.name,
+    format: showtime.hall.format,
+    soldPercent: showtime.soldShare,
+  };
 }
 
 export function AdminMovieShowtimesTab({
   movie,
-  onChange,
 }: {
   movie: AdminMovieEditorState;
-  onChange: (movie: AdminMovieEditorState) => void;
 }) {
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [date, setDate] = useState("");
-  const [time, setTime] = useState("");
-  const [theater, setTheater] = useState(theaterOptions[0].theater);
-  const [hall, setHall] = useState(theaterOptions[0].halls[0]);
-  const [format, setFormat] = useState("2D");
-  const showToast = useToast();
-  const minimumDate = todayDateValue();
-  const activeTheater =
-    theaterOptions.find((option) => option.theater === theater) ??
-    theaterOptions[0];
-  const showtimeCount = movie.showtimeCount ?? movie.showtimes.length;
+  const persistedMovieId = movie.id;
+  const [result, setResult] = useState<{
+    movieId: number;
+    showtimes?: AdminMovieShowtime[];
+    error?: string;
+  } | null>(null);
 
-  function scheduleShowtime(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const newShowtime: AdminMovieShowtime = {
-      id: `local-showtime-${Date.now()}`,
-      date: formatDate(date),
-      time,
-      theater,
-      hall,
-      format,
-      soldPercent: 0,
-    };
-    onChange({
-      ...movie,
-      showtimes: [...movie.showtimes, newShowtime],
-      showtimeCount: showtimeCount + 1,
-    });
-    setDialogOpen(false);
-    setDate("");
-    setTime("");
-    showToast({
-      title: "Prototype preview updated",
-      message: "This showtime exists in the current view only; nothing was saved.",
-      variant: "info",
-    });
-  }
+  useEffect(() => {
+    if (persistedMovieId === null) return;
+    const controller = new AbortController();
+    loadUpcomingShowtimes(persistedMovieId, controller.signal)
+      .then((showtimes) => {
+        setResult({
+          movieId: persistedMovieId,
+          showtimes,
+        });
+      })
+      .catch((caught: unknown) => {
+        if (caught instanceof DOMException && caught.name === "AbortError") return;
+        setResult({
+          movieId: persistedMovieId,
+          error:
+            caught instanceof Error
+              ? caught.message
+              : "Couldn't load the movie's showtimes.",
+        });
+      });
+    return () => controller.abort();
+  }, [persistedMovieId]);
+
+  const activeResult = result?.movieId === movie.id ? result : null;
+  const showtimes = activeResult?.showtimes ?? [];
+  const theaters = [...new Set(showtimes.map((showtime) => showtime.theater))];
 
   return (
     <section className="border border-white/[0.08] bg-[#151311]">
       <div className="flex flex-col gap-3 border-b border-white/[0.07] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div>
-          <AdminMovieSectionHeading
-            title="Upcoming showtimes"
-            aside={
-              <span className="text-[10px] text-stone-500">
-                {showtimeCount}
-              </span>
-            }
-          />
+          <div className="flex items-center gap-2">
+            <h2 className="font-admin-display text-lg font-semibold uppercase tracking-wide text-stone-100">
+              Upcoming showtimes
+            </h2>
+            <span className="text-[10px] text-stone-500">
+              {showtimes.length}
+            </span>
+          </div>
           <p className="text-xs text-stone-400">
-            {movie.dataAvailability === "catalog-only" &&
-            movie.showtimeCount === null
-              ? "Showtime totals are not included in the catalog response. Any rows added here are local previews."
-              : `${showtimeCount} upcoming showtime${showtimeCount === 1 ? "" : "s"} in this preview.`}
+            {activeResult?.error
+              ? "Showtime schedule could not be loaded."
+              : !activeResult && movie.id !== null
+                ? "Loading upcoming showtimes..."
+                : `${showtimes.length} upcoming showtime${showtimes.length === 1 ? "" : "s"}${theaters.length ? ` in ${theaters.length} theater${theaters.length === 1 ? "" : "s"}` : ""} over the next ${daysToShow} days.`}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setDialogOpen(true)}
+        <Link
+          href="/admin/showtimes/new"
           className="inline-flex min-h-9 items-center justify-center gap-2 bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-accent"
         >
           <CalendarDays aria-hidden="true" className="size-3.5" />
           Schedule showtimes
-        </button>
+        </Link>
       </div>
 
-      {movie.showtimes.length > 0 ? (
+      {movie.id === null ? (
+        <div className="px-6 py-14 text-center">
+          <CalendarDays aria-hidden="true" className="mx-auto size-8 text-stone-600" />
+          <p className="mt-3 text-sm text-stone-300">Save this movie first</p>
+          <p className="mt-1 text-xs text-stone-500">
+            Its scheduled showtimes will appear here once the movie has been created.
+          </p>
+        </div>
+      ) : !activeResult ? (
+        <div role="status" aria-busy="true" className="space-y-3 px-5 py-8">
+          <p className="sr-only">Loading movie showtimes</p>
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="h-8 animate-pulse bg-white/[0.03]" />
+          ))}
+        </div>
+      ) : activeResult.error ? (
+        <p role="alert" className="px-6 py-14 text-center text-sm text-red-200">
+          {activeResult.error}
+        </p>
+      ) : showtimes.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="admin-data-table w-full min-w-[700px] text-left">
             <thead className="border-b border-white/[0.06] text-[9px] uppercase tracking-[0.16em] text-stone-500">
@@ -136,10 +255,10 @@ export function AdminMovieShowtimesTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.05]">
-              {movie.showtimes.map((showtime) => (
+              {showtimes.map((showtime) => (
                 <tr key={showtime.id} className="hover:bg-white/[0.02]">
                   <td className="whitespace-nowrap px-4 py-3 text-xs text-stone-300">
-                    {showtime.date}
+                    {formatDate(showtime.date)}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-xs font-medium tabular-nums text-stone-200">
                     {showtime.time}
@@ -177,111 +296,13 @@ export function AdminMovieShowtimesTab({
         </div>
       ) : (
         <div className="px-6 py-14 text-center">
-          <CalendarDays
-            aria-hidden="true"
-            className="mx-auto size-8 text-stone-600"
-          />
-          <p className="mt-3 text-sm text-stone-300">No showtimes scheduled</p>
+          <CalendarDays aria-hidden="true" className="mx-auto size-8 text-stone-600" />
+          <p className="mt-3 text-sm text-stone-300">No upcoming showtimes</p>
           <p className="mt-1 text-xs text-stone-500">
-            Schedule a showtime to preview it here.
+            No scheduled showtimes for this movie were found in the next {daysToShow} days.
           </p>
         </div>
       )}
-
-      <Modal
-        open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
-        title="Schedule showtime"
-        description="Preview a showtime for this movie. It will not be saved to the service."
-      >
-        <form onSubmit={scheduleShowtime} className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <AdminMovieField label="Date">
-              <input
-                type="date"
-                required
-                min={minimumDate}
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-                className={adminMovieInputClassName}
-              />
-            </AdminMovieField>
-            <AdminMovieField label="Time">
-              <input
-                type="time"
-                required
-                value={time}
-                onChange={(event) => setTime(event.target.value)}
-                className={adminMovieInputClassName}
-              />
-            </AdminMovieField>
-          </div>
-          <AdminMovieField label="Theater">
-            <select
-              value={theater}
-              onChange={(event) => {
-                const nextTheater =
-                  theaterOptions.find(
-                    (option) => option.theater === event.target.value,
-                  ) ?? theaterOptions[0];
-                setTheater(nextTheater.theater);
-                setHall(nextTheater.halls[0]);
-              }}
-              className={adminMovieInputClassName}
-            >
-              {theaterOptions.map((option) => (
-                <option key={option.theater} value={option.theater}>
-                  {option.theater}
-                </option>
-              ))}
-            </select>
-          </AdminMovieField>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <AdminMovieField label="Hall">
-              <select
-                value={hall}
-                onChange={(event) => setHall(event.target.value)}
-                className={adminMovieInputClassName}
-              >
-                {activeTheater.halls.map((hallOption) => (
-                  <option key={hallOption} value={hallOption}>
-                    {hallOption}
-                  </option>
-                ))}
-              </select>
-            </AdminMovieField>
-            <AdminMovieField label="Format">
-              <select
-                value={format}
-                onChange={(event) => setFormat(event.target.value)}
-                className={adminMovieInputClassName}
-              >
-                {["2D", "3D", "IMAX", "4DX"].map((formatOption) => (
-                  <option key={formatOption} value={formatOption}>
-                    {formatOption}
-                  </option>
-                ))}
-              </select>
-            </AdminMovieField>
-          </div>
-          <div className="flex justify-end gap-2 border-t border-white/[0.08] pt-4">
-            <button
-              type="button"
-              onClick={() => setDialogOpen(false)}
-              className="min-h-9 border border-white/[0.13] px-3 text-xs text-stone-300"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="inline-flex min-h-9 items-center gap-2 bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-accent"
-            >
-              <Plus aria-hidden="true" className="size-3.5" />
-              Add to preview
-            </button>
-          </div>
-        </form>
-      </Modal>
     </section>
   );
 }

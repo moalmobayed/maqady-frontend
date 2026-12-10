@@ -37,25 +37,27 @@ export function AdminRevenueTrendPanel({
   }));
 
   return (
-    <AdminPanel
-      title={`Revenue · ${rangeTitle}`}
-      aside={
-        <div className="hidden items-center gap-3 lg:flex">
+    <AdminPanel title={`Revenue · ${rangeTitle}`}>
+      {theaters.length > 0 && (
+        <ul
+          aria-label="Cinemas"
+          className="mb-4 flex flex-wrap gap-x-4 gap-y-2"
+        >
           {theaters.map((theater) => (
-            <span
+            <li
               key={theater.key}
-              className="inline-flex items-center gap-1.5 text-xs text-stone-300"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-stone-300"
             >
               <span
-                className="size-2 rounded-full"
+                aria-hidden="true"
+                className="size-2 shrink-0 rounded-full"
                 style={{ backgroundColor: theater.color }}
               />
               {theater.name}
-            </span>
+            </li>
           ))}
-        </div>
-      }
-    >
+        </ul>
+      )}
       <div className="h-[220px] w-full sm:h-[260px]">
         {chartData.length === 0 || theaters.length === 0 ? (
           <p className="flex h-full items-center justify-center text-sm text-stone-400">

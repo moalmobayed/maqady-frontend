@@ -1,3 +1,5 @@
+/* Declared first, so a component's own Tailwind classes always win over these defaults. */
+@layer maqady-defaults;
 @import "tailwindcss";
 
 :root {
@@ -162,14 +164,20 @@ a.movie-status-link[aria-current="page"] {
   border-bottom-color: var(--primary);
 }
 
-:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
+/*
+ * Default focus line, in the lowest layer: a component's own focus classes win, and a field
+ * that opts out with `outline-none` (a search box whose wrapper draws the focus border beside
+ * its icon) keeps the wrapper's border alone. Text fields draw the line inside the box.
+ */
+@layer maqady-defaults {
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 
-/* Text fields draw their focus line inside the box, so it never spills over neighbours. */
-:is(input, textarea, select):focus-visible {
-  outline-offset: -2px;
+  :is(input, textarea, select):focus-visible {
+    outline-offset: -2px;
+  }
 }
 
 /* Scrollbars: a quiet warm-grey thumb on the page colour, turning brand orange on hover. */

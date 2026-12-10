@@ -411,6 +411,7 @@ function Pager({
           <ChevronLeft aria-hidden="true" className="size-4" />
         </button>
         <form
+          noValidate
           onSubmit={(event) => {
             event.preventDefault();
             submitTyped();

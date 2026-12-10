@@ -181,6 +181,21 @@ a.movie-status-link[aria-current="page"] {
 }
 
 /*
+ * Selects: one chevron, drawn 0.75rem from the right edge, and the text 0.75rem from the left,
+ * so both sides match. Unlayered on purpose: it must win over each select's own px-* utility.
+ * The right padding keeps the text clear of the chevron.
+ */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  padding-left: 0.75rem;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a8a29e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem 1rem;
+}
+
+/*
  * Scrollbars: a thin, square, brand-orange thumb on a transparent track.
  * Chrome and Safari use the ::-webkit-scrollbar rules (setting scrollbar-width or
  * scrollbar-color would make Chrome ignore them), so the standard properties are

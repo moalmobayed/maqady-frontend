@@ -4,7 +4,6 @@ const sectionTitles: Record<string, string> = {
   movies: "Movies",
   people: "People",
   showtimes: "Showtimes",
-  bookings: "Bookings",
   payments: "Payments",
   customers: "Customers",
   staff: "Staff",

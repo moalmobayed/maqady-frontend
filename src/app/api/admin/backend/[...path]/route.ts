@@ -2,11 +2,23 @@ import { cookies } from "next/headers";
 import { ACCESS_TOKEN_COOKIE, apiUrl } from "@/lib/auth/session-tokens";
 
 /**
- * Forwards the admin workspace's theater, hall and scan calls to the Maqady API with the staff
- * session's access token, which lives in an httpOnly cookie the browser cannot read.
- * Only the resources the Theaters & halls and Scan tickets pages use are reachable.
+ * Forwards the admin workspace's calls to the Maqady API with the staff session's access token,
+ * which lives in an httpOnly cookie the browser cannot read. Only the admin resources the
+ * Theaters & halls, Scan tickets and Bookings pages use are reachable, plus two public reads
+ * under `public/`: a showtime's seat page and its taken seats, for the booking seat map.
  */
-const ALLOWED_ROOTS = new Set(["theaters", "halls", "overview", "scans"]);
+const ALLOWED_ROOTS = new Set([
+  "theaters",
+  "halls",
+  "overview",
+  "scans",
+  "bookings",
+  "counter-holds",
+  "exports",
+  "showtimes",
+  "customers",
+]);
+const PUBLIC_READS = [/^showtimes\/\d+$/, /^showtimes\/\d+\/seats$/];
 const SEGMENT = /^[A-Za-z0-9_-]+$/;
 const REQUEST_TIMEOUT_MS = 20_000;
 
@@ -14,7 +26,12 @@ type RouteContext = { params: Promise<{ path: string[] }> };
 
 async function forward(request: Request, { params }: RouteContext): Promise<Response> {
   const { path } = await params;
-  if (path.length === 0 || !ALLOWED_ROOTS.has(path[0]) || !path.every((part) => SEGMENT.test(part))) {
+  const isPublic = path[0] === "public";
+  const target = isPublic ? path.slice(1).join("/") : `admin/${path.join("/")}`;
+  const allowed = isPublic
+    ? request.method === "GET" && PUBLIC_READS.some((pattern) => pattern.test(target))
+    : path.length > 0 && ALLOWED_ROOTS.has(path[0]);
+  if (!allowed || !path.every((part) => SEGMENT.test(part) || /^[A-Za-z0-9_-]+\.(csv|pdf)$/.test(part))) {
     return Response.json({ message: "This admin resource is not available." }, { status: 404 });
   }
 
@@ -26,7 +43,7 @@ async function forward(request: Request, { params }: RouteContext): Promise<Resp
     );
   }
 
-  const endpoint = apiUrl(`admin/${path.join("/")}`);
+  const endpoint = apiUrl(target);
   if (!endpoint) {
     return Response.json({ message: "The admin service is not configured." }, { status: 500 });
   }
@@ -63,11 +80,12 @@ async function forward(request: Request, { params }: RouteContext): Promise<Resp
   }
 
   if (response.status === 204) return new Response(null, { status: 204 });
-  const text = await response.text();
-  return new Response(text, {
-    status: response.status,
-    headers: { "content-type": response.headers.get("content-type") ?? "application/json" },
-  });
+  const passOn: Record<string, string> = {
+    "content-type": response.headers.get("content-type") ?? "application/json",
+  };
+  const disposition = response.headers.get("content-disposition");
+  if (disposition) passOn["content-disposition"] = disposition;
+  return new Response(await response.arrayBuffer(), { status: response.status, headers: passOn });
 }
 
 export const GET = forward;

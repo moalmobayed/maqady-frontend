@@ -147,9 +147,11 @@ export type AdminMovieVideoCreatePayload = {
 };
 
 export type AdminMovieVideoUpdatePayload = {
-  title: string;
-  kind: AdminMovieVideoKind;
-  durationSeconds: number;
+  url?: string;
+  title?: string;
+  kind?: AdminMovieVideoKind;
+  durationSeconds?: number | null;
+  position?: number;
 };
 
 export type AdminMoviePhoto = {

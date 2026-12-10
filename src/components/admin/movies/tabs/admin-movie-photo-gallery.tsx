@@ -41,23 +41,26 @@ type PhotoUpload = {
   error?: string;
 };
 
-function isAdminMoviePhotoKind(value: string): value is AdminMoviePhotoKind {
-  return value === "still" || value === "behind_the_scenes";
-}
 
 export function AdminMoviePhotoGallery({
   movie,
   knownPhotoIds: knownPhotoIdsFromSavedMovie,
   onChange,
   onPhotoUploaded,
+  onPhotosSaved,
+  onSetBackdrop,
+  settingBackdrop,
 }: {
   movie: AdminMovieEditorState;
   knownPhotoIds: string[];
   onChange: (movie: AdminMovieEditorState) => void;
   onPhotoUploaded: (photo: AdminMoviePhoto) => void;
+  onPhotosSaved: (photos: AdminMoviePhoto[]) => void;
+  onSetBackdrop: (photoId: string | null) => Promise<boolean>;
+  settingBackdrop: boolean;
 }) {
   const [uploads, setUploads] = useState<PhotoUpload[]>([]);
-  const [photoKind, setPhotoKind] = useState<AdminMoviePhotoKind>("still");
+  const photoKind: AdminMoviePhotoKind = "still";
   const [processing, setProcessing] = useState(false);
   const [photoToDelete, setPhotoToDelete] = useState<AdminMoviePhoto | null>(null);
   const [photoToEdit, setPhotoToEdit] = useState<AdminMoviePhoto | null>(null);
@@ -75,6 +78,30 @@ export function AdminMoviePhotoGallery({
 
   function updatePhotos(photos: AdminMoviePhoto[]) {
     onChange(replaceAdminMoviePhotos(movie, photos));
+  }
+
+  /** Moves a photo one place and saves the new place; the list goes back if the server refuses. */
+  async function movePhoto(index: number, offset: -1 | 1) {
+    const photo = movie.photos[index];
+    if (!photo || movie.id === null || !movie.publicSlug) return;
+    const before = movie.photos;
+    const after = moveAdminMovieItem(before, index, offset);
+    onPhotosSaved(after);
+    try {
+      await updateMutation.mutateAsync({
+        movieId: movie.id,
+        slug: movie.publicSlug,
+        photoId: Number(photo.id),
+        payload: { position: index + offset },
+      });
+    } catch (error) {
+      onPhotosSaved(before);
+      showToast({
+        title: "Order not saved",
+        message: error instanceof Error ? error.message : "Please try again.",
+        variant: "error",
+      });
+    }
   }
 
   function openPhotoEditor(photo: AdminMoviePhoto) {
@@ -131,8 +158,7 @@ export function AdminMoviePhotoGallery({
           photoId,
         });
         knownPhotoIds.current.delete(photoToEdit.id);
-        onPhotoUploaded(replacement);
-        updatePhotos(
+        onPhotosSaved(
           movie.photos.map((photo) =>
             photo.id === photoToEdit.id ? replacement : photo,
           ),
@@ -156,7 +182,7 @@ export function AdminMoviePhotoGallery({
           caption: photoCaption.trim() || null,
         },
       });
-      updatePhotos(
+      onPhotosSaved(
         movie.photos.map((photo) =>
           photo.id === photoToEdit.id ? updatedPhoto : photo,
         ),
@@ -199,7 +225,7 @@ export function AdminMoviePhotoGallery({
           photoId,
         });
         knownPhotoIds.current.delete(photo.id);
-        updatePhotos(movie.photos.filter((item) => item.id !== photo.id));
+        onPhotosSaved(movie.photos.filter((item) => item.id !== photo.id));
         showToast({
           title: "Photo deleted",
           message: `${photo.title} was removed from the movie.`,
@@ -329,27 +355,12 @@ export function AdminMoviePhotoGallery({
             }
           />
           <p className="text-[10px] text-stone-500">
-            Upload JPG or PNG photos up to 10 MB and 40 megapixels. Reordering,
-            removal, and backdrop selection are local previews.
+            JPG or PNG, up to 10 MB and 40 megapixels. Customers see them in this order on the
+            movie page. A backdrop must be 16:9, at least 1280 × 720.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-[10px] text-stone-400">
-            Type
-            <select
-              value={photoKind}
-              onChange={(event) => {
-                if (isAdminMoviePhotoKind(event.target.value)) {
-                  setPhotoKind(event.target.value);
-                }
-              }}
-              disabled={uploadDisabled}
-              className="min-h-8 border border-white/[0.12] bg-[#100e0d] px-2 text-xs text-stone-200 disabled:opacity-50"
-            >
-              <option value="still">Still</option>
-              <option value="behind_the_scenes">Behind the scenes</option>
-            </select>
-          </label>
+
           <label
             className={`inline-flex min-h-8 items-center gap-1.5 bg-primary px-3 text-xs font-semibold text-primary-foreground ${
               uploadDisabled
@@ -407,9 +418,7 @@ export function AdminMoviePhotoGallery({
                   type="button"
                   aria-label={`Move ${photo.title} earlier`}
                   disabled={processing || index === 0}
-                  onClick={() =>
-                    updatePhotos(moveAdminMovieItem(movie.photos, index, -1))
-                  }
+                  onClick={() => void movePhoto(index, -1)}
                   className="inline-flex size-6 items-center justify-center bg-black/75 text-white disabled:opacity-30"
                 >
                   <ArrowUp aria-hidden="true" className="size-3" />
@@ -418,9 +427,7 @@ export function AdminMoviePhotoGallery({
                   type="button"
                   aria-label={`Move ${photo.title} later`}
                   disabled={processing || index === movie.photos.length - 1}
-                  onClick={() =>
-                    updatePhotos(moveAdminMovieItem(movie.photos, index, 1))
-                  }
+                  onClick={() => void movePhoto(index, 1)}
                   className="inline-flex size-6 items-center justify-center bg-black/75 text-white disabled:opacity-30"
                 >
                   <ArrowDown aria-hidden="true" className="size-3" />
@@ -448,19 +455,12 @@ export function AdminMoviePhotoGallery({
             <button
               type="button"
               aria-pressed={photo.isBackdrop}
-              disabled={processing}
-              onClick={() =>
-                updatePhotos(
-                  movie.photos.map((item) => ({
-                    ...item,
-                    isBackdrop: item.id === photo.id,
-                  })),
-                )
-              }
+              disabled={processing || settingBackdrop}
+              onClick={() => void onSetBackdrop(photo.isBackdrop ? null : photo.id)}
               className="mt-1 inline-flex min-h-6 w-full items-center justify-center gap-1 border border-white/[0.08] text-[9px] text-stone-400 hover:text-white disabled:opacity-50"
             >
               {photo.isBackdrop && <Check aria-hidden="true" className="size-3" />}
-              Set as backdrop
+              {photo.isBackdrop ? "Backdrop · remove" : "Set as backdrop"}
             </button>
           </div>
         ))}
@@ -581,7 +581,7 @@ export function AdminMoviePhotoGallery({
             />
           </label>
           <label className="block text-xs font-medium text-stone-300">
-            Photo type
+            Photo type <span className="font-normal text-stone-500">· for staff only, customers don’t see it</span>
             <select
               value={photoKindToEdit}
               onChange={(event) => {

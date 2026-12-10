@@ -1,8 +1,10 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Grid3x3, Plus, Trash2 } from "lucide-react";
+import { Grid3x3, Plus, RotateCcw, Trash2 } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
+import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast-provider";
 import { AdminApiError, hallsApi } from "@/lib/admin/theaters/api";
 import { HALL_FORMATS, type Hall, type HallFormat, type Theater } from "@/lib/admin/theaters/types";
@@ -16,6 +18,7 @@ import {
   dangerIconButton,
   formatCount,
   ghostButton,
+  primaryButton,
 } from "./theater-ui";
 import { THEATERS_KEY } from "./theaters-list";
 
@@ -43,6 +46,7 @@ export function TheaterHallsTab({ theater }: { theater: Theater }) {
   const queryClient = useQueryClient();
   const showToast = useToast();
   const halls = useQuery({ queryKey: hallsKey(theater.id), queryFn: () => hallsApi.ofTheater(theater.id) });
+  const [reactivating, setReactivating] = useState<Hall | null>(null);
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: hallsKey(theater.id) });
@@ -80,7 +84,19 @@ export function TheaterHallsTab({ theater }: { theater: Theater }) {
     },
     onError,
   });
-  const busy = add.isPending || update.isPending || remove.isPending;
+  const reactivate = useMutation({
+    mutationFn: (hall: Hall) => hallsApi.update(hall.id, { status: "active" }),
+    onSuccess: (hall) => {
+      refresh();
+      setReactivating(null);
+      showToast({ title: "Reactivated", message: `${hall.name} is in use again.`, variant: "success" });
+    },
+  });
+  const closeReactivate = () => {
+    setReactivating(null);
+    reactivate.reset();
+  };
+  const busy = add.isPending || update.isPending || remove.isPending || reactivate.isPending;
 
   if (halls.isPending) return <LoadingBlock rows={6} />;
   if (halls.isError) return <ErrorBlock message={halls.error.message} onRetry={() => void halls.refetch()} />;
@@ -177,6 +193,20 @@ export function TheaterHallsTab({ theater }: { theater: Theater }) {
                         Retire
                       </button>
                     )}
+                    {retired && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          reactivate.reset();
+                          setReactivating(hall);
+                        }}
+                        className={ghostButton}
+                      >
+                        <RotateCcw aria-hidden="true" className="size-[15px]" />
+                        Reactivate
+                      </button>
+                    )}
                     {!retired && (
                       <Link href={`/admin/theaters/${theater.id}/halls/${hall.id}`} className={ghostButton}>
                         <Grid3x3 aria-hidden="true" className="size-[15px]" />
@@ -200,6 +230,37 @@ export function TheaterHallsTab({ theater }: { theater: Theater }) {
           </div>
         </div>
       )}
+      <Modal
+        open={reactivating !== null}
+        onClose={closeReactivate}
+        title={`Reactivate ${reactivating?.name ?? ""}?`}
+        description="The hall goes back in use: its layout can be edited and new showtimes can be scheduled in it."
+        size="sm"
+        variant="admin"
+      >
+        {reactivate.isError && (
+          <p role="alert" className="border-l-2 border-rose-500 bg-rose-500/10 px-3 py-2.5 text-sm text-rose-200">
+            {refusal(reactivate.error)}
+          </p>
+        )}
+        <div className="mt-6 flex flex-wrap gap-2.5">
+          <button
+            type="button"
+            disabled={reactivate.isPending || reactivating === null}
+            onClick={() => reactivating && reactivate.mutate(reactivating)}
+            className={primaryButton}
+          >
+            {reactivate.isPending ? "Reactivating…" : "Reactivate hall"}
+          </button>
+          <button
+            type="button"
+            onClick={closeReactivate}
+            className="ml-auto h-12 px-3 text-[15px] text-stone-400 hover:text-stone-100"
+          >
+            Cancel
+          </button>
+        </div>
+      </Modal>
     </>
   );
 }

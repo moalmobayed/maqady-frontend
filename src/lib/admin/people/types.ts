@@ -215,3 +215,66 @@ export function isAdminPersonCreated(
     value.fullName.length > 0
   );
 }
+
+/** The contract's `CreditRole` values, in role-list order. */
+export const ADMIN_CREDIT_ROLES = [
+  "actor",
+  "voice",
+  "director",
+  "writer",
+  "producer",
+  "cinematographer",
+  "composer",
+] as const;
+
+export type AdminCreditRole = (typeof ADMIN_CREDIT_ROLES)[number];
+
+/** Roles that may carry a character name (`PersonCreditRequest.characterName`). */
+export const ADMIN_CHARACTER_ROLES: readonly string[] = ["actor", "voice"];
+
+export const ADMIN_CREDIT_CHARACTER_MAX_LENGTH = 120;
+export const ADMIN_PERSON_CREDITS_MAX = 200;
+
+/** One item of `ReplacePersonCreditsRequest.credits`. */
+export type AdminPersonCreditInput = {
+  movieId: number;
+  role: AdminCreditRole;
+  characterName: string | null;
+};
+
+export type AdminPersonCreditsPayload = {
+  credits: AdminPersonCreditInput[];
+};
+
+/** A movie offered when adding a credit (from `GET /admin/movies?q=`). */
+export type AdminCreditMovieOption = {
+  id: number;
+  title: string;
+  releaseDate: string | null;
+  status: string;
+};
+
+export type AdminCreditMovieOptionsResult =
+  | { ok: true; data: AdminCreditMovieOption[] }
+  | { ok: false; status: number; message: string };
+
+export function isAdminCreditRole(value: unknown): value is AdminCreditRole {
+  return (
+    typeof value === "string" &&
+    (ADMIN_CREDIT_ROLES as readonly string[]).includes(value)
+  );
+}
+
+export function isAdminCreditMovieOption(
+  value: unknown,
+): value is AdminCreditMovieOption {
+  return (
+    isRecord(value) &&
+    typeof value.id === "number" &&
+    Number.isSafeInteger(value.id) &&
+    value.id > 0 &&
+    typeof value.title === "string" &&
+    (value.releaseDate === null || typeof value.releaseDate === "string") &&
+    typeof value.status === "string"
+  );
+}

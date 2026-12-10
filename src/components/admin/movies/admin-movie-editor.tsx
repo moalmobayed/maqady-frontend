@@ -512,6 +512,42 @@ export function AdminMovieEditor({
     );
   }
 
+  /** Photos the server already holds in this order and with this backdrop: not an unsaved change. */
+  function recordSavedPhotos(photos: AdminMoviePhoto[]) {
+    const apply = (currentMovie: AdminMovieEditorState) =>
+      replaceAdminMoviePhotos(currentMovie, photos);
+    setMovie(apply);
+    setSavedMovie(apply);
+  }
+
+  /** Videos the server already holds in this order: not an unsaved change. */
+  function recordSavedVideos(videos: AdminMovieVideo[]) {
+    const apply = (currentMovie: AdminMovieEditorState) =>
+      replaceAdminMovieVideos(currentMovie, videos);
+    setMovie(apply);
+    setSavedMovie(apply);
+  }
+
+  /** The home hero trailer the server now holds (a video id, or null). */
+  function recordSavedHero(videoId: string | null) {
+    const apply = (currentMovie: AdminMovieEditorState) => ({
+      ...currentMovie,
+      videos: currentMovie.videos.map((video) => ({ ...video, isHero: video.id === videoId })),
+    });
+    setMovie(apply);
+    setSavedMovie(apply);
+  }
+
+  /** The backdrop the server now holds (a photo id, or null). */
+  function recordSavedBackdrop(photoId: string | null) {
+    const apply = (currentMovie: AdminMovieEditorState) => ({
+      ...currentMovie,
+      photos: currentMovie.photos.map((photo) => ({ ...photo, isBackdrop: photo.id === photoId })),
+    });
+    setMovie(apply);
+    setSavedMovie(apply);
+  }
+
   function recordUpdatedVideo(video: AdminMovieVideo) {
     const updateVideo = (currentMovie: AdminMovieEditorState) =>
       replaceAdminMovieVideos(
@@ -568,7 +604,7 @@ export function AdminMovieEditor({
             showToast({
               title: "Movie created",
               message:
-                "Movie details were saved. Poster/photo uploads and YouTube video additions are now available; other media, credits, showtimes, and publishing changes remain local previews.",
+                "Movie details were saved. You can now add the poster, photos, backdrop and videos; each saves as you add it.",
               variant: "info",
             });
           },
@@ -591,10 +627,10 @@ export function AdminMovieEditor({
     if (Object.keys(payloadResult.payload).length === 0) {
       setSavedMovie(movie);
       showToast({
-        title: "Preview saved",
+        title: "All changes are saved",
         message:
-          "These editor changes are only a local preview; no movie update was sent to the service.",
-        variant: "info",
+          "Media changes save as soon as you make them, so there was nothing left to send.",
+        variant: "success",
       });
       return;
     }
@@ -746,6 +782,10 @@ export function AdminMovieEditor({
             onPosterUploaded={recordUploadedPoster}
             onPosterDeleted={recordDeletedPoster}
             onPhotoUploaded={recordUploadedPhoto}
+            onPhotosSaved={recordSavedPhotos}
+            onBackdropSaved={recordSavedBackdrop}
+            onVideosSaved={recordSavedVideos}
+            onHeroSaved={recordSavedHero}
             onVideoCreated={recordUploadedVideo}
             onVideoUpdated={recordUpdatedVideo}
           />

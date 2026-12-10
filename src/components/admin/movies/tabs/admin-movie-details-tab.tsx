@@ -237,7 +237,7 @@ export function AdminMovieDetailsTab({
                   movie.ageRating === rating
                     ? "border-stone-100 bg-stone-100 text-[#17120f]"
                     : "border-white/[0.12] bg-[#100e0d] text-stone-300 hover:border-white/30"
-                } focus-within:outline focus-within:outline-2 focus-within:outline-orange-300`}
+                } focus-within:outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-orange-300`}
               >
                 <input
                   type="radio"

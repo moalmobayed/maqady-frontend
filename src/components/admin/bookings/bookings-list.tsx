@@ -7,6 +7,7 @@ import {
   CreditCard,
   Download,
   Eye,
+  LoaderCircle,
   Pencil,
   Plus,
   RotateCcw,
@@ -19,6 +20,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useToast } from "@/components/ui/toast-provider";
 import { bookingsApi, exportUrl, type BookingFilters } from "@/lib/admin/bookings/api";
 import type { BookingListItem, BookingStatus } from "@/lib/admin/bookings/types";
 import { ErrorBlock, LoadingBlock, PageTitle, ghostButton, primaryButton } from "../theaters/theater-ui";
@@ -138,10 +140,7 @@ export function BookingsList() {
         title="Bookings"
         aside={
           <div className="flex gap-2">
-            <a href={exportUrl(filters)} className={`${ghostButton} h-12 px-4 text-sm`} download>
-              <Download aria-hidden="true" className="size-4" />
-              Export
-            </a>
+            <ExportButton filters={filters} />
             <Link href="/admin/bookings/new" className={primaryButton}>
               <Plus aria-hidden="true" className="size-[18px]" />
               New booking
@@ -386,5 +385,62 @@ function BookingCards({ rows }: { rows: BookingListItem[] }) {
         );
       })}
     </div>
+  );
+}
+
+/** Fetches the CSV for the current filters, then saves it; the button shows the wait, a failure a toast. */
+function ExportButton({ filters }: { filters: BookingFilters }) {
+  const showToast = useToast();
+  const [busy, setBusy] = useState(false);
+
+  async function download() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const response = await fetch(exportUrl(filters), { credentials: "same-origin", cache: "no-store" });
+      if (!response.ok) {
+        const payload: unknown = await response.json().catch(() => null);
+        const message =
+          typeof payload === "object" && payload !== null && "message" in payload && typeof payload.message === "string"
+            ? payload.message
+            : "We couldn't prepare the export. Please try again.";
+        throw new Error(message);
+      }
+      const blob = await response.blob();
+      const named = /filename="?([^";]+)"?/i.exec(response.headers.get("content-disposition") ?? "")?.[1];
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = named ?? "maqady-bookings.csv";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      showToast({ variant: "success", title: "Export downloaded", message: link.download });
+    } catch (error) {
+      showToast({
+        variant: "error",
+        title: "Export failed",
+        message: error instanceof Error ? error.message : "Please try again.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void download()}
+      disabled={busy}
+      aria-busy={busy}
+      className={`${ghostButton} h-12 px-4 text-sm disabled:cursor-wait disabled:opacity-70`}
+    >
+      {busy ? (
+        <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+      ) : (
+        <Download aria-hidden="true" className="size-4" />
+      )}
+      {busy ? "Preparing export…" : "Export"}
+    </button>
   );
 }

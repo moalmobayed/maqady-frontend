@@ -22,7 +22,8 @@ function formatMessageTimestamp(value: string) {
     day: "2-digit",
     month: "short",
     year: "numeric",
-    hour: "2-digit",
+    hour: "numeric",
+    hour12: true,
     minute: "2-digit",
     timeZone: "Africa/Cairo",
   }).format(new Date(value));

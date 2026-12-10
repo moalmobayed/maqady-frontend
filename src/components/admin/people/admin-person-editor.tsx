@@ -1,37 +1,28 @@
 "use client";
 
-import {
-  AlertCircle,
-  ArrowLeft,
-  ImagePlus,
-  Link2,
-  LoaderCircle,
-  Plus,
-  Trash2,
-  Upload,
-  UserRound,
-  X,
-} from "lucide-react";
+import { AlertCircle, ArrowLeft, Link2, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
   useRef,
   useState,
-  type ChangeEvent,
   type FormEvent,
   type ReactNode,
 } from "react";
-import { MediaImage } from "@/components/home/media-image";
-import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { useToast } from "@/components/ui/toast-provider";
-import { validateAdminPhotoFile } from "@/lib/admin/photo-validation";
+import { useUploadAdminPersonPhoto } from "@/lib/admin/people/client-queries";
 import {
   isAdminPersonCreated,
   isAdminPersonDetail,
   type AdminPersonDetail,
 } from "@/lib/admin/people/types";
 import { isValidHttpUrl } from "@/lib/admin/people/payload-validation";
+import { AdminPersonFilmography } from "./admin-person-filmography";
+import {
+  AdminPersonPhotoPanel,
+  type PendingPersonPhoto,
+} from "./admin-person-photo-panel";
 
 const roleOptions = [
   "Actor",
@@ -52,16 +43,6 @@ const roleIds: Record<string, (typeof roleOptions)[number]> = {
   cinematographer: "Cinematographer",
   composer: "Composer",
 };
-
-function initials(name: string) {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join("")
-    .toUpperCase();
-}
 
 function EditorField({
   label,
@@ -94,310 +75,28 @@ export function AdminPersonEditor({
 }) {
   const router = useRouter();
   const showToast = useToast();
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const submissionInProgress = useRef(false);
-  const photoValidationInProgress = useRef(false);
-  const photoUploadInProgress = useRef(false);
-  const photoUploadOperation = useRef<{ file: File; key: string } | null>(null);
-  const photoDeleteInProgress = useRef(false);
-  const photoDeleteOperation = useRef<{ personId: number; key: string } | null>(
-    null,
-  );
   const idempotencyKey = useRef<string | null>(null);
   const submittedPayload = useRef<string | null>(null);
+  const uploadPhoto = useUploadAdminPersonPhoto();
   const [name, setName] = useState(person?.fullName ?? "");
   const [selectedRoles, setSelectedRoles] = useState<(typeof roleOptions)[number][]>(
     person
       ? person.roles.flatMap((role) => (roleIds[role] ? [roleIds[role]] : []))
       : ["Actor"],
   );
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
-  const [photoRemoved, setPhotoRemoved] = useState(false);
-  const [personPhoto, setPersonPhoto] = useState(person?.photo ?? null);
-  const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null);
-  const [isValidatingPhoto, setIsValidatingPhoto] = useState(false);
-  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
-  const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
-  const [isDeletingPhoto, setIsDeletingPhoto] = useState(false);
-  const [photoDeleteConfirmOpen, setPhotoDeleteConfirmOpen] = useState(false);
-  const [photoDeleteError, setPhotoDeleteError] = useState<string | null>(null);
+  const [pendingPhoto, setPendingPhoto] = useState<PendingPersonPhoto | null>(
+    null,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(
     () => () => {
-      if (photoPreview) URL.revokeObjectURL(photoPreview);
+      if (pendingPhoto) URL.revokeObjectURL(pendingPhoto.url);
     },
-    [photoPreview],
+    [pendingPhoto],
   );
-
-  async function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    input.value = "";
-    if (!file) return;
-    if (
-      photoValidationInProgress.current ||
-      photoUploadInProgress.current ||
-      photoDeleteInProgress.current
-    ) {
-      return;
-    }
-
-    photoValidationInProgress.current = true;
-    photoUploadOperation.current = null;
-    setSelectedPhoto(null);
-    setPhotoPreview(null);
-    setPhotoRemoved(!person);
-    setPhotoUploadError(null);
-    setIsValidatingPhoto(true);
-    try {
-      const validationError = await validateAdminPhotoFile(file);
-      if (validationError) {
-        showToast({
-          title: "Photo selection failed",
-          message: validationError,
-          variant: "error",
-        });
-        return;
-      }
-
-      setSelectedPhoto(file);
-      setPhotoPreview(URL.createObjectURL(file));
-      setPhotoRemoved(false);
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "The selected image could not be validated.";
-      showToast({
-        title: "Photo selection failed",
-        message,
-        variant: "error",
-      });
-    } finally {
-      photoValidationInProgress.current = false;
-      setIsValidatingPhoto(false);
-    }
-  }
-
-  function clearPhotoSelection() {
-    setSelectedPhoto(null);
-    setPhotoPreview(null);
-    setPhotoRemoved(!person);
-    setPhotoUploadError(null);
-    photoUploadOperation.current = null;
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  }
-
-  async function uploadPhoto() {
-    if (
-      photoUploadInProgress.current ||
-      photoDeleteInProgress.current ||
-      isValidatingPhoto ||
-      isSubmitting
-    ) {
-      return;
-    }
-    if (!person || !Number.isSafeInteger(person.id) || person.id <= 0) {
-      showToast({
-        title: "Photo upload failed",
-        message: "Save this person before uploading a photo.",
-        variant: "error",
-      });
-      return;
-    }
-    if (!selectedPhoto) {
-      showToast({
-        title: "Photo upload failed",
-        message: "Choose a JPG or PNG image first.",
-        variant: "error",
-      });
-      return;
-    }
-
-    let operation = photoUploadOperation.current;
-    if (!operation || operation.file !== selectedPhoto) {
-      operation = { file: selectedPhoto, key: crypto.randomUUID() };
-      photoUploadOperation.current = operation;
-    }
-
-    const formData = new FormData();
-    formData.append("file", selectedPhoto, selectedPhoto.name);
-    photoUploadInProgress.current = true;
-    setIsUploadingPhoto(true);
-    setPhotoUploadError(null);
-
-    try {
-      const response = await fetch(`/api/admin/people/${person.id}/photo`, {
-        method: "PUT",
-        credentials: "same-origin",
-        headers: {
-          accept: "application/json",
-          "Idempotency-Key": operation.key,
-        },
-        body: formData,
-      });
-
-      let responseBody: unknown;
-      try {
-        responseBody = await response.json();
-      } catch (error) {
-        console.error("Person photo upload API returned invalid JSON:", error);
-        throw new Error("The people service returned an unreadable response.");
-      }
-
-      if (!response.ok) {
-        const body =
-          typeof responseBody === "object" && responseBody !== null
-            ? responseBody
-            : null;
-        const message =
-          body && "message" in body && typeof body.message === "string"
-            ? body.message
-            : body &&
-                "code" in body &&
-                body.code === "IDEMPOTENCY_KEY_REUSED"
-              ? "This upload key was already used for a different file. Select the image again to start a new upload."
-              : response.status === 401 || response.status === 403
-                ? "Your staff session is not authorized to upload this photo."
-                : "We couldn't upload this photo. Please try again.";
-        throw new Error(message);
-      }
-
-      if (
-        !isAdminPersonDetail(responseBody) ||
-        responseBody.id !== person.id
-      ) {
-        console.error("Person photo upload response did not match its contract.");
-        throw new Error("The people service returned incomplete photo details.");
-      }
-
-      setPersonPhoto(responseBody.photo);
-      setSelectedPhoto(null);
-      setPhotoPreview(null);
-      setPhotoRemoved(false);
-      setPhotoUploadError(null);
-      photoUploadOperation.current = null;
-      showToast({
-        title: "Photo uploaded",
-        message: `${responseBody.fullName}'s photo was updated.`,
-        variant: "success",
-      });
-      router.refresh();
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "We couldn't upload this photo. Please try again.";
-      setPhotoUploadError(message);
-      showToast({
-        title: "Photo upload failed",
-        message,
-        variant: "error",
-      });
-    } finally {
-      photoUploadInProgress.current = false;
-      setIsUploadingPhoto(false);
-    }
-  }
-
-  function requestDeletePhoto() {
-    if (!person || !personPhoto || selectedPhoto || photoDeleteInProgress.current) {
-      return;
-    }
-    photoDeleteOperation.current = null;
-    setPhotoDeleteError(null);
-    setPhotoDeleteConfirmOpen(true);
-  }
-
-  function closeDeletePhotoDialog() {
-    if (photoDeleteInProgress.current) return;
-    setPhotoDeleteConfirmOpen(false);
-    setPhotoDeleteError(null);
-    photoDeleteOperation.current = null;
-  }
-
-  async function deletePhoto() {
-    if (
-      !person ||
-      !personPhoto ||
-      selectedPhoto ||
-      photoDeleteInProgress.current ||
-      photoUploadInProgress.current ||
-      isValidatingPhoto ||
-      isSubmitting
-    ) {
-      return;
-    }
-
-    let operation = photoDeleteOperation.current;
-    if (!operation || operation.personId !== person.id) {
-      operation = { personId: person.id, key: crypto.randomUUID() };
-      photoDeleteOperation.current = operation;
-    }
-
-    photoDeleteInProgress.current = true;
-    setIsDeletingPhoto(true);
-    setPhotoDeleteError(null);
-    try {
-      const response = await fetch(`/api/admin/people/${person.id}/photo`, {
-        method: "DELETE",
-        credentials: "same-origin",
-        headers: {
-          accept: "application/json",
-          "Idempotency-Key": operation.key,
-        },
-      });
-
-      if (!response.ok) {
-        let message = "We couldn't delete this photo. Please try again.";
-        try {
-          const responseBody: unknown = await response.json();
-          if (
-            typeof responseBody === "object" &&
-            responseBody !== null &&
-            "message" in responseBody &&
-            typeof responseBody.message === "string"
-          ) {
-            message = responseBody.message;
-          }
-        } catch (error) {
-          console.error("Person photo deletion API returned invalid error JSON:", error);
-        }
-        throw new Error(message);
-      }
-
-      setPersonPhoto(null);
-      setSelectedPhoto(null);
-      setPhotoPreview(null);
-      setPhotoRemoved(false);
-      setPhotoUploadError(null);
-      photoUploadOperation.current = null;
-      photoDeleteOperation.current = null;
-      setPhotoDeleteConfirmOpen(false);
-      showToast({
-        title: "Photo deleted",
-        message: `${person.fullName}'s photo was removed.`,
-        variant: "success",
-      });
-      router.refresh();
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "We couldn't delete this photo. Please try again.";
-      setPhotoDeleteError(message);
-      showToast({
-        title: "Photo deletion failed",
-        message,
-        variant: "error",
-      });
-    } finally {
-      photoDeleteInProgress.current = false;
-      setIsDeletingPhoto(false);
-    }
-  }
 
   function toggleRole(role: (typeof roleOptions)[number]) {
     setSelectedRoles((current) =>
@@ -510,9 +209,32 @@ export function AdminPersonEditor({
             "The people service returned incomplete creation details.",
           );
         }
+        if (pendingPhoto) {
+          try {
+            await uploadPhoto.mutateAsync({
+              personId: responseBody.id,
+              file: pendingPhoto.file,
+              idempotencyKey: crypto.randomUUID(),
+            });
+          } catch (error) {
+            showToast({
+              title: "Person created, photo not uploaded",
+              message: `${responseBody.fullName} was added, but the photo upload failed: ${
+                error instanceof Error ? error.message : "please try again"
+              } You can upload it from their page.`,
+              variant: "error",
+            });
+            router.push(
+              `/admin/people/${encodeURIComponent(responseBody.slug)}`,
+            );
+            return;
+          }
+        }
         showToast({
           title: "Person created",
-          message: `${responseBody.fullName} was added to the directory.`,
+          message: `${responseBody.fullName} was added to the directory${
+            pendingPhoto ? " with a photo" : ""
+          }.`,
           variant: "success",
         });
       }
@@ -532,15 +254,6 @@ export function AdminPersonEditor({
 
   return (
     <section className="mx-auto w-full max-w-[1200px] space-y-5">
-      <p
-        role="status"
-        className="border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2 text-xs leading-5 text-amber-100/80"
-      >
-        {person
-          ? "Profile changes, photo uploads, and photo deletions are saved to the service. Filmography changes are not available yet."
-          : "Person details are saved to the service. Photo selection is preview-only until this person is saved."}
-      </p>
-
       <div>
         <Link
           href="/admin/people"
@@ -555,119 +268,13 @@ export function AdminPersonEditor({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[230px_minmax(0,1fr)]">
-        <aside className="flex flex-col items-center border border-white/[0.08] bg-[#151311] p-4">
-          <div className="relative size-36 overflow-hidden rounded-full border border-white/[0.08] bg-[#25211e]">
-            {photoPreview || (personPhoto && !photoRemoved) ? (
-              <MediaImage
-                src={photoPreview}
-                image={photoRemoved ? null : personPhoto}
-                alt={name ? `${name} portrait` : "Person portrait"}
-                className="size-full rounded-full"
-                decorative
-              />
-            ) : (
-              <span className="font-admin-display flex size-full items-center justify-center bg-gradient-to-br from-sky-900/50 via-violet-950/40 to-orange-950/40 text-4xl font-bold text-stone-100">
-                {name ? initials(name) : <UserRound aria-hidden="true" />}
-              </span>
-            )}
-          </div>
-          <p className="mt-4 text-center text-xs leading-5 text-stone-500">
-            JPG or PNG, up to 10 MB and 40 megapixels.
-          </p>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/jpeg,image/png"
-            className="sr-only"
-            onChange={choosePhoto}
-            aria-label="Choose a portrait photo"
-            disabled={isValidatingPhoto || isUploadingPhoto || isSubmitting}
-          />
-          <div className="mt-3 grid w-full grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-                disabled={
-                  isValidatingPhoto ||
-                  isUploadingPhoto ||
-                  isDeletingPhoto ||
-                  isSubmitting
-                }
-              className="inline-flex min-h-9 items-center justify-center gap-1.5 border border-white/[0.12] px-2 text-xs text-stone-200 hover:border-orange-400/50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <ImagePlus aria-hidden="true" className="size-3.5" />
-              Replace
-            </button>
-            <button
-              type="button"
-              onClick={clearPhotoSelection}
-              disabled={
-                isValidatingPhoto ||
-                isUploadingPhoto ||
-                isDeletingPhoto ||
-                (person ? !selectedPhoto : !photoPreview)
-              }
-              className="inline-flex min-h-9 items-center justify-center gap-1.5 border border-white/[0.12] px-2 text-xs text-stone-400 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <X aria-hidden="true" className="size-3.5" />
-              {person ? "Clear" : "Remove"}
-            </button>
-          </div>
-          {isValidatingPhoto && (
-            <p role="status" className="mt-3 text-center text-xs text-stone-400">
-              Checking image...
-            </p>
-          )}
-          {person && selectedPhoto && (
-            <button
-              type="button"
-              onClick={() => void uploadPhoto()}
-              disabled={
-                isValidatingPhoto ||
-                isUploadingPhoto ||
-                isDeletingPhoto ||
-                isSubmitting
-              }
-              aria-busy={isUploadingPhoto}
-              className="mt-2 inline-flex min-h-9 w-full items-center justify-center gap-2 border border-orange-400/50 px-3 text-xs font-medium text-orange-200 transition hover:bg-orange-400/[0.08] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isUploadingPhoto ? (
-                <LoaderCircle
-                  aria-hidden="true"
-                  className="size-3.5 animate-spin"
-                />
-              ) : (
-                <Upload aria-hidden="true" className="size-3.5" />
-              )}
-              {isUploadingPhoto
-                ? "Uploading..."
-                : photoUploadError
-                  ? "Retry upload"
-                  : "Upload photo"}
-            </button>
-          )}
-          {photoUploadError && (
-            <p role="alert" className="mt-2 text-xs leading-5 text-red-300">
-              {photoUploadError}
-            </p>
-          )}
-          {person && personPhoto && !selectedPhoto && (
-            <button
-              type="button"
-              onClick={requestDeletePhoto}
-              disabled={
-                isValidatingPhoto ||
-                isUploadingPhoto ||
-                isDeletingPhoto ||
-                isSubmitting
-              }
-              className="mt-2 inline-flex min-h-9 w-full items-center justify-center gap-2 border border-red-400/25 px-3 text-xs text-red-300 transition hover:border-red-400/50 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Trash2 aria-hidden="true" className="size-3.5" />
-              Delete saved photo
-            </button>
-          )}
-        </aside>
+        <AdminPersonPhotoPanel
+          person={person}
+          name={name}
+          disabled={isSubmitting}
+          pendingPhoto={pendingPhoto}
+          onPendingPhotoChange={setPendingPhoto}
+        />
 
         <form
           onSubmit={submitPerson}
@@ -828,7 +435,9 @@ export function AdminPersonEditor({
               {isSubmitting
                 ? person
                   ? "Updating..."
-                  : "Creating..."
+                  : uploadPhoto.isPending
+                    ? "Uploading photo..."
+                    : "Creating..."
                 : person
                   ? "Save changes"
                   : "Create person"}
@@ -837,66 +446,7 @@ export function AdminPersonEditor({
         </form>
       </div>
 
-      <section className="border border-white/[0.08] bg-[#151311] p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-admin-display text-xl font-semibold uppercase tracking-wide text-stone-100">
-            Filmography{" "}
-            <span className="text-xs text-orange-400">
-              {person?.credits.length ?? 0}
-            </span>
-          </h2>
-          <button
-            type="button"
-            disabled
-            title="Credits are managed by the backend and are not available in this preview."
-            className="inline-flex min-h-9 cursor-not-allowed items-center gap-2 border border-white/[0.12] px-3 text-xs text-stone-400 opacity-50"
-          >
-            <Plus aria-hidden="true" className="size-3.5" />
-            Add credit
-          </button>
-        </div>
-        {person?.credits.length ? (
-          <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {person.credits.map((credit) => (
-              <li
-                key={credit.id}
-                className="min-h-14 border border-white/[0.08] px-3 py-2"
-              >
-                <span className="block text-sm text-stone-200">
-                  {credit.movie.title}
-                </span>
-                <span className="mt-1 block text-[10px] text-stone-500">
-                  {credit.role}
-                  {credit.characterName ? ` · ${credit.characterName}` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="mt-4 flex min-h-20 items-center justify-center border border-dashed border-white/[0.08] px-4 text-center">
-            <p className="text-xs text-stone-500">
-              No filmography is available for this person.
-            </p>
-          </div>
-        )}
-      </section>
-      <ConfirmationDialog
-        open={photoDeleteConfirmOpen}
-        onClose={closeDeletePhotoDialog}
-        onConfirm={() => void deletePhoto()}
-        title="Delete photo?"
-        description="The saved photo will be permanently removed from this person."
-        confirmLabel="Delete photo"
-        cancelLabel="Cancel"
-        intent="danger"
-        pending={isDeletingPhoto}
-      >
-        {photoDeleteError && (
-          <p role="alert" className="text-sm text-red-300">
-            {photoDeleteError}
-          </p>
-        )}
-      </ConfirmationDialog>
+      <AdminPersonFilmography person={person} />
     </section>
   );
 }

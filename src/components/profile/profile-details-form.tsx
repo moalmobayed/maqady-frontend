@@ -20,6 +20,7 @@ function getErrorMessage(payload: unknown): string | null {
 export function ProfileDetailsForm({ customer }: ProfileDetailsFormProps) {
   const router = useRouter();
   const [fullName, setFullName] = useState(customer.fullName);
+  const [phone, setPhone] = useState(customer.phone ?? "");
   const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [hasError, setHasError] = useState(false);
@@ -42,7 +43,7 @@ export function ProfileDetailsForm({ customer }: ProfileDetailsFormProps) {
           accept: "application/json",
           "content-type": "application/json",
         },
-        body: JSON.stringify({ fullName }),
+        body: JSON.stringify({ fullName, phone: phone.trim() || null }),
       });
     } catch (error) {
       console.error("Profile update request failed:", error);
@@ -86,6 +87,7 @@ export function ProfileDetailsForm({ customer }: ProfileDetailsFormProps) {
     }
 
     setFullName(payload.customer.fullName);
+    setPhone(payload.customer.phone ?? "");
     setFeedback("Your profile has been updated.");
     setIsSaving(false);
     router.refresh();
@@ -94,7 +96,7 @@ export function ProfileDetailsForm({ customer }: ProfileDetailsFormProps) {
   return (
     <form onSubmit={submit}>
       <p id="profile-edit-note" className="mt-4 text-sm leading-6 text-white/50">
-        Update your full name. Email address cannot be changed here.
+        Update your full name and mobile number. Email address cannot be changed here.
       </p>
       <div className="mt-5 grid gap-5 sm:grid-cols-2">
         <label className="space-y-2 text-xs font-semibold text-white/75 sm:col-span-2">
@@ -111,6 +113,24 @@ export function ProfileDetailsForm({ customer }: ProfileDetailsFormProps) {
             aria-describedby="profile-edit-note"
             className={fieldClassName}
           />
+        </label>
+        <label className="space-y-2 text-xs font-semibold text-white/75 sm:col-span-2">
+          <span>Mobile number</span>
+          <input
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            value={phone}
+            onChange={(event) => setPhone(event.currentTarget.value)}
+            placeholder="01012345678"
+            maxLength={20}
+            disabled={isSaving}
+            aria-describedby="profile-phone-note"
+            className={fieldClassName}
+          />
+          <span id="profile-phone-note" className="block font-normal text-white/45">
+            Optional. We text your tickets here. Leave it empty to remove it.
+          </span>
         </label>
         <label className="space-y-2 text-xs font-semibold text-white/75 sm:col-span-2">
           <span>Email</span>

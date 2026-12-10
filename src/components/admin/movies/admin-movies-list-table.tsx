@@ -118,8 +118,8 @@ export function AdminMoviesListTable({
                 <AdminMovieStatusBadge status={movie.status} />
               </td>
               <td
-                title="Showtime totals are not included in the catalog response."
-                className="px-3 py-2.5 text-center text-xs tabular-nums text-stone-500"
+                title="Scheduled showtimes that haven't started yet"
+                className={`px-3 py-2.5 text-center text-xs tabular-nums ${movie.showtimeCount ? "text-stone-200" : "text-stone-500"}`}
               >
                 {movie.showtimeCount ?? "—"}
               </td>
@@ -143,7 +143,7 @@ export function AdminMoviesListTable({
               </td>
               <td className="px-3 py-2.5">
                 <span
-                  title="Cast and crew names are not included in the catalog response."
+                  title={`${movie.creditCount} cast and crew credits`}
                   className="inline-flex items-center justify-center gap-1 text-xs text-stone-400"
                 >
                   <Users aria-hidden="true" className="size-3" />
@@ -151,10 +151,10 @@ export function AdminMoviesListTable({
                 </span>
               </td>
               <td
-                title="Revenue totals are not included in the catalog response."
-                className="whitespace-nowrap px-3 py-2.5 text-right text-xs tabular-nums text-stone-500"
+                title="Bookings confirmed in the last 30 days, not refunded"
+                className={`whitespace-nowrap px-3 py-2.5 text-right font-mono text-xs tabular-nums ${movie.revenue30d ? "text-stone-200" : "text-stone-500"}`}
               >
-                —
+                {movie.revenue30d ? `EGP ${Math.round(movie.revenue30d / 100).toLocaleString("en-US")}` : "—"}
               </td>
               <td className="px-3 py-2.5">
                 <div className="flex justify-end gap-1">

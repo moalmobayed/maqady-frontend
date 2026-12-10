@@ -2,10 +2,14 @@ import "server-only";
 import { cookies } from "next/headers";
 import { ACCESS_TOKEN_COOKIE, apiUrl } from "@/lib/auth/session-tokens";
 import {
+  isAdminCreditMovieOption,
   isAdminPersonDetail,
   isAdminPersonCreated,
   isAdminPeoplePage,
+  type AdminCreditMovieOption,
+  type AdminCreditMovieOptionsResult,
   type AdminPersonCreatePayload,
+  type AdminPersonCreditsPayload,
   type AdminPersonCreateResult,
   type AdminPersonDeleteResult,
   type AdminPersonPhotoDeleteResult,
@@ -19,8 +23,67 @@ import {
 const REQUEST_TIMEOUT_MS = 15_000;
 const PAGE_SIZE = 20;
 
+const CREDIT_MOVIE_SEARCH_LIMIT = 20;
+
+/**
+ * Clearer wording for the photo upload refusals the contract lists, so the
+ * admin learns which rule the image broke rather than a generic message.
+ */
+const PHOTO_ERROR_MESSAGES: Record<string, string> = {
+  IMAGE_WRONG_SHAPE:
+    "This photo must be square (within 2%) and at least 600 × 600 pixels.",
+  IMAGE_TOO_LARGE: "This photo is larger than 10 MB. Export a smaller JPG or PNG.",
+  PAYLOAD_TOO_LARGE: "This photo is larger than 10 MB. Export a smaller JPG or PNG.",
+  UNSUPPORTED_IMAGE_TYPE:
+    "This file is not a readable JPG or PNG. Choose another image.",
+  IMAGE_TOO_MANY_PIXELS: "This photo has more than 40 megapixels.",
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The `{ error: { code, message } }` envelope, or a flat `{ message }`. */
+function backendError(body: unknown): { code?: string; message?: string } {
+  const bodyRecord = isRecord(body) ? body : null;
+  const errorRecord =
+    bodyRecord && isRecord(bodyRecord.error) ? bodyRecord.error : bodyRecord;
+  return {
+    code:
+      errorRecord && typeof errorRecord.code === "string"
+        ? errorRecord.code
+        : undefined,
+    message:
+      errorRecord && typeof errorRecord.message === "string"
+        ? errorRecord.message
+        : undefined,
+  };
+}
+
+/** Names the credit a `credits.<i>.<field>` validation problem points at. */
+function creditValidationMessage(
+  body: unknown,
+  payload: AdminPersonCreditsPayload,
+): string | undefined {
+  if (!isRecord(body) || !isRecord(body.error)) return undefined;
+  const details = body.error.details;
+  if (!isRecord(details) || !Array.isArray(details.fields)) return undefined;
+  for (const field of details.fields) {
+    if (!isRecord(field) || typeof field.field !== "string") continue;
+    const match = /^credits\.(\d+)\.(\w+)$/.exec(field.field);
+    if (!match) continue;
+    const credit = payload.credits[Number(match[1])];
+    const messages = Array.isArray(field.messages)
+      ? field.messages.filter((item): item is string => typeof item === "string")
+      : [];
+    if (match[2] === "movieId") {
+      return "One of the selected movies no longer exists. Reload the page and try again.";
+    }
+    if (credit && messages.length) {
+      return `Credit ${Number(match[1]) + 1} (${credit.role}): ${messages.join(", ")}`;
+    }
+  }
+  return undefined;
 }
 
 export async function getAdminPeople(
@@ -353,6 +416,7 @@ export async function uploadAdminPersonPhoto(
         ? errorRecord.code
         : undefined;
     const message =
+      (code ? PHOTO_ERROR_MESSAGES[code] : undefined) ??
       (errorRecord && typeof errorRecord.message === "string"
         ? errorRecord.message
         : bodyRecord && typeof bodyRecord.message === "string"
@@ -687,4 +751,199 @@ export async function getAdminPeopleRoleCounts(
   }
 
   return { ok: true, data: counts };
+}
+
+export async function replaceAdminPersonCredits(
+  id: number,
+  payload: AdminPersonCreditsPayload,
+  idempotencyKey: string,
+): Promise<AdminPersonResult> {
+  const accessToken = (await cookies()).get(ACCESS_TOKEN_COOKIE)?.value;
+  if (!accessToken) {
+    return {
+      ok: false,
+      status: 401,
+      message: "Your staff session has expired. Please sign in again.",
+    };
+  }
+
+  const endpoint = apiUrl(`admin/people/${id}/credits`);
+  if (!endpoint) {
+    return {
+      ok: false,
+      status: 500,
+      message: "The people service is not configured correctly.",
+    };
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "PUT",
+      cache: "no-store",
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${accessToken}`,
+        "content-type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    console.error("Admin person credits request failed:", error);
+    return {
+      ok: false,
+      status: 502,
+      message: "We couldn't reach the people service. Please try again.",
+    };
+  }
+
+  let responseBody: unknown;
+  try {
+    responseBody = await response.json();
+  } catch (error) {
+    console.error("Admin person credits API returned invalid JSON:", error);
+    return {
+      ok: false,
+      status: 502,
+      message: "The people service returned an unreadable response.",
+    };
+  }
+
+  if (!response.ok) {
+    console.error("Admin person credits API returned an unsuccessful response:", {
+      status: response.status,
+      requestId: response.headers.get("x-request-id"),
+    });
+    const { code, message } = backendError(responseBody);
+    return {
+      ok: false,
+      status: response.status >= 500 ? 502 : response.status,
+      message:
+        (code === "VALIDATION_FAILED"
+          ? creditValidationMessage(responseBody, payload)
+          : undefined) ??
+        message ??
+        (response.status === 401 || response.status === 403
+          ? "Your staff session is not authorized to change this filmography."
+          : "The people service couldn't save this filmography. Please try again."),
+      ...(code ? { code } : {}),
+    };
+  }
+
+  if (!isAdminPersonDetail(responseBody) || responseBody.id !== id) {
+    console.error("Admin person credits response did not match its contract.");
+    return {
+      ok: false,
+      status: 502,
+      message: "The people service returned incomplete person details.",
+    };
+  }
+
+  return { ok: true, data: responseBody };
+}
+
+/** Movies whose title contains `query`, for the "Add credit" picker. */
+export async function searchAdminCreditMovies(
+  query: string,
+): Promise<AdminCreditMovieOptionsResult> {
+  const accessToken = (await cookies()).get(ACCESS_TOKEN_COOKIE)?.value;
+  if (!accessToken) {
+    return {
+      ok: false,
+      status: 401,
+      message: "Your staff session has expired. Please sign in again.",
+    };
+  }
+
+  const endpoint = apiUrl("admin/movies");
+  if (!endpoint) {
+    return {
+      ok: false,
+      status: 500,
+      message: "The movies service is not configured correctly.",
+    };
+  }
+  endpoint.searchParams.set("q", query);
+  endpoint.searchParams.set("limit", String(CREDIT_MOVIE_SEARCH_LIMIT));
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      cache: "no-store",
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${accessToken}`,
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    console.error("Admin credit movie search request failed:", error);
+    return {
+      ok: false,
+      status: 502,
+      message: "We couldn't reach the movies service. Please try again.",
+    };
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch (error) {
+    console.error("Admin credit movie search returned invalid JSON:", error);
+    return {
+      ok: false,
+      status: 502,
+      message: "The movies service returned an unreadable response.",
+    };
+  }
+
+  if (!response.ok) {
+    console.error("Admin credit movie search returned an unsuccessful response:", {
+      status: response.status,
+      requestId: response.headers.get("x-request-id"),
+    });
+    return {
+      ok: false,
+      status: response.status >= 500 ? 502 : response.status,
+      message:
+        response.status === 401 || response.status === 403
+          ? "Your staff session is not authorized to search movies."
+          : backendError(payload).message ??
+            "The movies service couldn't search movies. Please try again.",
+    };
+  }
+
+  if (!isRecord(payload) || !Array.isArray(payload.items)) {
+    console.error("Admin credit movie search did not match its contract.");
+    return {
+      ok: false,
+      status: 502,
+      message: "The movies service returned an invalid page.",
+    };
+  }
+
+  const movies: AdminCreditMovieOption[] = [];
+  for (const item of payload.items) {
+    const option = isRecord(item)
+      ? {
+          id: item.id,
+          title: item.title,
+          releaseDate: item.releaseDate ?? null,
+          status: item.status,
+        }
+      : null;
+    if (!isAdminCreditMovieOption(option)) {
+      console.error("Admin credit movie search item did not match its contract.");
+      return {
+        ok: false,
+        status: 502,
+        message: "The movies service returned incomplete movie details.",
+      };
+    }
+    movies.push(option);
+  }
+
+  return { ok: true, data: movies };
 }

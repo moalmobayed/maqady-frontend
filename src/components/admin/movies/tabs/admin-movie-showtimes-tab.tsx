@@ -1,5 +1,6 @@
 "use client";
 
+import { clock12 } from "@/lib/clock";
 import { CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -146,7 +147,7 @@ function mapShowtime(
   return {
     id: String(showtime.id),
     date: showtime.cinemaDate,
-    time: showtime.startTime,
+    time: clock12(showtime.startTime),
     theater: theaterName,
     hall: showtime.hall.name,
     format: showtime.hall.format,

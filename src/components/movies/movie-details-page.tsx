@@ -1,5 +1,6 @@
 "use client";
 
+import { clock12 } from "@/lib/clock";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -49,7 +50,7 @@ function formatDate(value: string, options: Intl.DateTimeFormatOptions) {
 
 function formatLocalTime(value: string) {
   const time = /T(\d{2}:\d{2})/.exec(value)?.[1];
-  return time ?? "Time unavailable";
+  return time ? clock12(time) : "Time unavailable";
 }
 
 function runtimeLabel(minutes: number) {

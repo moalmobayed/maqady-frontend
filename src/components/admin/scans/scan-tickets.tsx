@@ -1,5 +1,6 @@
 "use client";
 
+import { clock12 } from "@/lib/clock";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarX,
@@ -38,9 +39,9 @@ const LOCAL_LOG_SIZE = 12;
 
 const time = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Cairo",
-  hour: "2-digit",
+  hour: "numeric",
   minute: "2-digit",
-  hour12: false,
+  hour12: true,
 });
 const dayLabel = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
@@ -147,7 +148,7 @@ function resultView(result: ScanResult, gate: GateShowtime | null, showtimes: Ga
             tone: "warn",
             icon: Clock,
             title: "Different showtime",
-            sub: `Ticket is for ${ticketTime}, not ${gate ? `${gate.startTime} · ${gate.hall.name}` : "this one"}`,
+            sub: `Ticket is for ${ticketTime}, not ${gate ? `${clock12(gate.startTime)} · ${gate.hall.name}` : "this one"}`,
             note: {
               text: "Point the guest to the right hall, or switch this gate to their showtime if you're checking that one too.",
               tone: "warn",
@@ -450,7 +451,7 @@ export function ScanTickets() {
             </option>
             {showtimes.map((showtime) => (
               <option key={showtime.id} value={showtime.id}>
-                {showtime.startTime} · {showtime.hall.name} · {showtime.movie.title}
+                {clock12(showtime.startTime)} · {showtime.hall.name} · {showtime.movie.title}
                 {new Date(showtime.endsAt).getTime() < now ? " (ended)" : ""}
               </option>
             ))}
@@ -591,7 +592,7 @@ function Kpis({ day, gate, now }: { day: GateDay; gate: GateShowtime | null; now
     {
       label: "Admitted",
       value: count(admitted),
-      sub: `of ${count(sold)} tickets sold ${gate ? `for ${gate.startTime}` : "today"}`,
+      sub: `of ${count(sold)} tickets sold ${gate ? `for ${clock12(gate.startTime)}` : "today"}`,
       color: OK,
     },
     {
@@ -741,7 +742,7 @@ function ResultCard({
               className="flex h-14 flex-[2_1_180px] items-center justify-center gap-2.5 text-[15px] font-bold text-[#0d0b0a] disabled:opacity-60"
               style={{ background: WARN }}
             >
-              Switch to {view.switchTo.startTime} · {view.switchTo.hall.name}
+              Switch to {clock12(view.switchTo.startTime)} · {view.switchTo.hall.name}
             </button>
           )}
           <button
@@ -769,7 +770,7 @@ function RecentScans({ day, local }: { day: GateDay; local: LocalEntry[] }) {
         at: entry.checkedInAt,
         reference: entry.reference,
         title: `Admitted ${entry.seatCount}${showtime ? ` · ${showtime.movie.title}` : ""}`,
-        detail: `${showtime ? `${showtime.startTime} · ${showtime.hall.name} · ` : ""}${seatList(entry.seats)}${by}`,
+        detail: `${showtime ? `${clock12(showtime.startTime)} · ${showtime.hall.name} · ` : ""}${seatList(entry.seats)}${by}`,
         tone: "admit" as const,
       };
     }),

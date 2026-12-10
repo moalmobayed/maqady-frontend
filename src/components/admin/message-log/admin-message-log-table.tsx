@@ -3,7 +3,8 @@ import type { AdminMessageLogEntry } from "@/lib/admin/message-log/types";
 
 function formatMessageTime(value: string) {
   return new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
+    hour: "numeric",
+    hour12: true,
     minute: "2-digit",
     timeZone: "Africa/Cairo",
   }).format(new Date(value));

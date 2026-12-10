@@ -8,6 +8,7 @@ export function formatCinemaTime(value: string): string {
 
   return new Intl.DateTimeFormat("en-EG", {
     hour: "numeric",
+    hour12: true,
     minute: "2-digit",
     timeZone: CINEMA_TIME_ZONE,
   }).format(date);

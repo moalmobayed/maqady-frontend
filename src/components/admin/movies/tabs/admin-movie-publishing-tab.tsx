@@ -20,7 +20,7 @@ const publicationStatuses: {
   {
     value: "draft",
     title: "Draft",
-    description: "Only admins can see it.",
+    description: "Still being prepared. Never shown to customers; staff can finish it, publish it or delete it.",
     dotClassName: "bg-stone-400",
   },
   {
@@ -38,7 +38,7 @@ const publicationStatuses: {
   {
     value: "archived",
     title: "Archived",
-    description: "Hidden from customers. History is kept.",
+    description: "Its run is over. Hidden from customers, but its showtimes, bookings and revenue stay on record. Can be shown again.",
     dotClassName: "bg-stone-500",
   },
 ];
@@ -133,8 +133,9 @@ export function AdminMoviePublishingTab({
           </div>
         </fieldset>
         <p className="mt-3 text-xs leading-5 text-stone-500">
-          Archiving hides a title from customer listings while retaining its
-          history. Archived titles are not permanently deleted.
+          Draft is for a movie that was never released. Archived is for one that
+          was shown and has finished: it keeps its history, and a Now showing movie
+          can only be archived, never put back to draft.
         </p>
       </section>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Upload } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { Modal } from "@/components/ui/modal";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
@@ -34,7 +34,6 @@ const videoKinds: AdminMovieVideoKind[] = [
   "clip",
   "featurette",
 ];
-const maxVideoSizeBytes = 2 * 1024 * 1024 * 1024;
 
 function videoKindLabel(kind: AdminMovieVideoKind) {
   return `${kind[0].toUpperCase()}${kind.slice(1)}`;
@@ -46,16 +45,18 @@ export function AdminMovieVideosSection({
   onChange,
   onVideoCreated,
   onVideoUpdated,
+  onVideosSaved,
+  onSetHero,
 }: {
   movie: AdminMovieEditorState;
   knownVideoIds: string[];
   onChange: (movie: AdminMovieEditorState) => void;
   onVideoCreated: (video: AdminMovieVideo) => void;
   onVideoUpdated: (video: AdminMovieVideo) => void;
+  onVideosSaved: (videos: AdminMovieVideo[]) => void;
+  onSetHero: (videoId: string | null) => Promise<boolean>;
 }) {
   const [addVideoOpen, setAddVideoOpen] = useState(false);
-  const [videoSource, setVideoSource] = useState<"upload" | "youtube">("upload");
-  const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoTitle, setVideoTitle] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
   const [durationSeconds, setDurationSeconds] = useState("");
@@ -64,6 +65,7 @@ export function AdminMovieVideosSection({
   const [videoToDelete, setVideoToDelete] = useState<AdminMovieVideo | null>(null);
   const [videoToEdit, setVideoToEdit] = useState<AdminMovieVideo | null>(null);
   const [editTitle, setEditTitle] = useState("");
+  const [editUrl, setEditUrl] = useState("");
   const [editKind, setEditKind] = useState<AdminMovieVideoKind>("featurette");
   const [editDuration, setEditDuration] = useState("");
   const createVideoMutation = useCreateAdminMovieVideo();
@@ -82,6 +84,7 @@ export function AdminMovieVideosSection({
   function openVideoEditor(video: AdminMovieVideo) {
     setVideoToEdit(video);
     setEditTitle(video.title);
+    setEditUrl(video.youtubeUrl);
     setEditKind(
       videoKinds.includes(video.kind as AdminMovieVideoKind)
         ? (video.kind as AdminMovieVideoKind)
@@ -98,23 +101,10 @@ export function AdminMovieVideosSection({
       setVideoError("Enter a title for this video.");
       return;
     }
-    if (videoToEdit.fileName) {
-      updateVideos(
-        movie.videos.map((video) =>
-          video.id === videoToEdit.id
-            ? {
-                ...video,
-                title: editTitle.trim(),
-                kind: editKind,
-              }
-            : video,
-        ),
-      );
-      setVideoError("");
-      setVideoToEdit(null);
+    if (!isValidAdminMovieVideoUrl(editUrl)) {
+      setVideoError("Enter a valid YouTube or youtu.be link.");
       return;
     }
-
     if (!movie.id) {
       setVideoError("Create the movie before updating this video.");
       return;
@@ -132,6 +122,7 @@ export function AdminMovieVideosSection({
     }
 
     const payload: AdminMovieVideoUpdatePayload = {
+      ...(editUrl.trim() !== videoToEdit.youtubeUrl ? { url: editUrl.trim() } : {}),
       title: editTitle.trim(),
       kind: editKind,
       durationSeconds: Number(editDuration),
@@ -176,7 +167,7 @@ export function AdminMovieVideosSection({
           movieId: movie.id,
           videoId: persistedVideoId,
         });
-        updateVideos(movie.videos.filter((item) => item.id !== video.id));
+        onVideosSaved(movie.videos.filter((item) => item.id !== video.id));
         showToast({
           title: "Video deleted",
           message: `${video.title} was removed from the movie.`,
@@ -198,29 +189,8 @@ export function AdminMovieVideosSection({
     updateVideos(movie.videos.filter((item) => item.id !== video.id));
   }
 
-  function selectVideoFile(file?: File) {
-    if (!file) return;
-    if (!/\.(mp4|mov)$/i.test(file.name)) {
-      setVideoError("Choose an MP4 or MOV video file.");
-      setVideoFile(null);
-      return;
-    }
-    if (file.size > maxVideoSizeBytes) {
-      setVideoError("Video files must be 2 GB or smaller.");
-      setVideoFile(null);
-      return;
-    }
-
-    setVideoFile(file);
-    setVideoError("");
-    if (!videoTitle.trim()) {
-      setVideoTitle(file.name.replace(/\.(mp4|mov)$/i, ""));
-    }
-  }
-
   function closeAddVideo() {
     setAddVideoOpen(false);
-    setVideoFile(null);
     setVideoTitle("");
     setVideoUrl("");
     setDurationSeconds("");
@@ -234,7 +204,7 @@ export function AdminMovieVideosSection({
       return;
     }
 
-    if (videoSource === "youtube") {
+    {
       if (!isValidAdminMovieVideoUrl(videoUrl)) {
         setVideoError("Enter a valid YouTube or youtu.be URL.");
         return;
@@ -285,34 +255,37 @@ export function AdminMovieVideosSection({
       return;
     }
 
-    if (!videoFile) {
-      setVideoError("Choose a video file to continue.");
-      return;
-    }
-
-    updateVideos([
-      ...movie.videos,
-      {
-        id: `local-video-${Date.now()}`,
-        title: videoTitle.trim(),
-        kind: videoKind,
-        duration: "—",
-        youtubeUrl: "",
-        fileName: videoFile.name,
-        isHero: !movie.videos.some((video) => video.isHero),
-      },
-    ]);
-    closeAddVideo();
   }
 
   const canAddVideo =
     Boolean(videoTitle.trim()) &&
-    (videoSource === "upload"
-      ? videoFile !== null
-      : Boolean(movie.id && movie.publicSlug) &&
-        isValidAdminMovieVideoUrl(videoUrl) &&
-        Number.isSafeInteger(Number(durationSeconds)) &&
-        Number(durationSeconds) > 0);
+    Boolean(movie.id && movie.publicSlug) &&
+    isValidAdminMovieVideoUrl(videoUrl) &&
+    Number.isSafeInteger(Number(durationSeconds)) &&
+    Number(durationSeconds) > 0;
+
+  /** Moves a video one place and saves it; the list goes back if the server refuses. */
+  async function moveVideo(index: number, offset: -1 | 1) {
+    const video = movie.videos[index];
+    if (!video || !movie.id) return;
+    const before = movie.videos;
+    onVideosSaved(moveAdminMovieItem(before, index, offset));
+    try {
+      await updateVideoMutation.mutateAsync({
+        movieId: movie.id,
+        slug: movie.publicSlug,
+        videoId: Number(video.id),
+        payload: { position: index + offset },
+      });
+    } catch (error) {
+      onVideosSaved(before);
+      showToast({
+        title: "Order not saved",
+        message: error instanceof Error ? error.message : "Please try again.",
+        variant: "error",
+      });
+    }
+  }
 
   return (
     <section className="border border-white/[0.08] bg-[#151311]">
@@ -341,17 +314,8 @@ export function AdminMovieVideosSection({
             video={video}
             index={index}
             count={movie.videos.length}
-            onMove={(offset) =>
-              updateVideos(moveAdminMovieItem(movie.videos, index, offset))
-            }
-            onSetHero={() =>
-              updateVideos(
-                movie.videos.map((item) => ({
-                  ...item,
-                  isHero: item.id === video.id,
-                })),
-              )
-            }
+            onMove={(offset) => void moveVideo(index, offset)}
+            onSetHero={() => void onSetHero(video.isHero ? null : video.id)}
             onEdit={() => openVideoEditor(video)}
             onRemove={() => setVideoToDelete(video)}
           />
@@ -371,79 +335,7 @@ export function AdminMovieVideosSection({
         variant="admin-form"
       >
         <form onSubmit={addVideo}>
-          <div
-            role="tablist"
-            aria-label="Video source"
-            className="grid grid-cols-2 border-b border-white/[0.12]"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={videoSource === "upload"}
-              disabled={createVideoMutation.isPending}
-              onClick={() => {
-                setVideoSource("upload");
-                setVideoError("");
-              }}
-              className={`inline-flex min-h-14 items-center justify-center gap-2 border-b-[3px] px-3 text-sm font-semibold ${
-                videoSource === "upload"
-                  ? "border-orange-500 text-stone-100"
-                  : "border-transparent text-stone-400 hover:text-white"
-              }`}
-            >
-              <Upload aria-hidden="true" className="size-4" />
-              Upload from computer
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={videoSource === "youtube"}
-              disabled={createVideoMutation.isPending}
-              onClick={() => {
-                setVideoSource("youtube");
-                setVideoError("");
-              }}
-              className={`min-h-14 border-b-[3px] px-3 text-sm font-semibold ${
-                videoSource === "youtube"
-                  ? "border-orange-500 text-stone-100"
-                  : "border-transparent text-stone-400 hover:text-white"
-              }`}
-            >
-              YouTube link
-            </button>
-          </div>
-
           <div className="space-y-5 p-5 sm:p-7">
-            {videoSource === "upload" ? (
-              <label
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  selectVideoFile(event.dataTransfer.files[0]);
-                }}
-                className="flex min-h-[220px] cursor-pointer flex-col items-center justify-center border border-dashed border-orange-500/60 bg-[#100e0d] px-5 text-center transition hover:bg-white/[0.02] sm:min-h-[250px]"
-              >
-                <input
-                  type="file"
-                  accept=".mp4,.mov,video/mp4,video/quicktime"
-                  aria-label="Choose an MP4 or MOV video"
-                  className="sr-only"
-                  onChange={(event) =>
-                    selectVideoFile(event.currentTarget.files?.[0])
-                  }
-                />
-                <Upload
-                  aria-hidden="true"
-                  className="mb-3 size-8 text-stone-300"
-                />
-                <span className="text-base font-semibold text-stone-100">
-                  {videoFile?.name ?? "Drop a video file or click to browse"}
-                </span>
-                <span className="mt-2 text-sm text-stone-400">
-                  MP4 or MOV · up to 2 GB · 1080p or higher
-                </span>
-              </label>
-            ) : (
               <AdminMovieField label="YouTube link">
                 <input
                   type="url"
@@ -457,9 +349,7 @@ export function AdminMovieVideosSection({
                   placeholder="https://youtu.be/..."
                 />
               </AdminMovieField>
-            )}
 
-            {videoSource === "youtube" && (
               <>
                 {!movie.id && (
                   <p
@@ -485,7 +375,6 @@ export function AdminMovieVideosSection({
                   />
                 </AdminMovieField>
               </>
-            )}
 
             <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
               <AdminMovieField label="Title shown to customers">
@@ -558,10 +447,23 @@ export function AdminMovieVideosSection({
           setVideoError("");
         }}
         title={`Edit ${videoToEdit?.title ?? "video"}`}
-        description="Update the video details shown in the movie media section."
+        description="Change the YouTube link, title, type or length."
         size="lg"
+        variant="admin-form"
       >
-        <div className="space-y-4 p-5">
+        <div className="space-y-4 p-5 sm:p-7">
+          <AdminMovieField label="YouTube link">
+            <input
+              type="url"
+              value={editUrl}
+              onChange={(event) => {
+                setEditUrl(event.target.value);
+                setVideoError("");
+              }}
+              className={adminMovieInputClassName}
+              placeholder="https://youtu.be/..."
+            />
+          </AdminMovieField>
           <AdminMovieField label="Title shown to customers">
             <input
               value={editTitle}
@@ -594,7 +496,7 @@ export function AdminMovieVideosSection({
               ))}
             </div>
           </fieldset>
-          {!videoToEdit?.fileName && (
+          {(
             <AdminMovieField label="Duration in seconds">
               <input
                 type="number"
@@ -614,9 +516,6 @@ export function AdminMovieVideosSection({
               {videoError}
             </p>
           )}
-          <p className="text-[10px] leading-5 text-stone-500">
-            Video title, type, and duration are saved to the movie. YouTube links cannot be changed here.
-          </p>
           <div className="flex justify-end gap-2">
             <button
               type="button"

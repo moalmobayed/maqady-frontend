@@ -16,7 +16,7 @@ export type ProfileResult =
       message: string;
     };
 
-export type ProfileUpdateInput = { fullName: string };
+export type ProfileUpdateInput = { fullName: string; phone: string | null };
 export type PasswordUpdateInput = {
   currentPassword: string;
   newPassword: string;
@@ -49,7 +49,7 @@ function getProfileErrorMessage(
   if (status === 400 || status === 422) {
     return operation === "password"
       ? "Check your current password and new password, then try again."
-      : "Enter a valid full name.";
+      : "Check your full name and phone number, then try again.";
   }
   if (status === 429) {
     return "Too many attempts. Please wait a moment and try again.";

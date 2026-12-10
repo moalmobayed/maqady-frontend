@@ -1,5 +1,7 @@
 "use client";
 
+import { useUpdateAdminMovie } from "@/lib/admin/movies/client-queries";
+import { useToast } from "@/components/ui/toast-provider";
 import type {
   AdminMovieEditorState,
   AdminMoviePhoto,
@@ -19,6 +21,10 @@ export function AdminMovieMediaTab({
   onPosterUploaded,
   onPosterDeleted,
   onPhotoUploaded,
+  onPhotosSaved,
+  onBackdropSaved,
+  onVideosSaved,
+  onHeroSaved,
   onVideoCreated,
   onVideoUpdated,
 }: {
@@ -29,23 +35,70 @@ export function AdminMovieMediaTab({
   onPosterUploaded: (poster: ImageAsset) => void;
   onPosterDeleted: () => void;
   onPhotoUploaded: (photo: AdminMoviePhoto) => void;
+  onPhotosSaved: (photos: AdminMoviePhoto[]) => void;
+  onBackdropSaved: (photoId: string | null) => void;
+  onVideosSaved: (videos: AdminMovieVideo[]) => void;
+  onHeroSaved: (videoId: string | null) => void;
   onVideoCreated: (video: AdminMovieVideo) => void;
   onVideoUpdated: (video: AdminMovieVideo) => void;
 }) {
-  function updateBackdropFileName(fileName: string) {
-    onChange({ ...movie, backdropFileName: fileName });
+  const updateMovie = useUpdateAdminMovie();
+  const showToast = useToast();
+
+  /** Saves the backdrop (a photo id, or null to clear it); resolves false when the server refuses. */
+  async function setBackdrop(photoId: string | null): Promise<boolean> {
+    if (movie.id === null) return false;
+    try {
+      const saved = await updateMovie.mutateAsync({
+        movieId: movie.id,
+        payload: { backdropPhotoId: photoId === null ? null : Number(photoId) },
+        idempotencyKey: crypto.randomUUID(),
+      });
+      onBackdropSaved(saved.photos.find((photo) => photo.isBackdrop)?.id ?? null);
+      showToast({
+        variant: "success",
+        title: photoId === null ? "Backdrop removed" : "Backdrop set",
+        message: photoId === null ? "The movie has no backdrop now." : "Customers see it behind the title.",
+      });
+      return true;
+    } catch (error) {
+      showToast({
+        variant: "error",
+        title: "Backdrop not saved",
+        message: error instanceof Error ? error.message : "Please try again.",
+      });
+      return false;
+    }
+  }
+
+  /** Saves the home hero trailer (a video id, or null); resolves false when the server refuses. */
+  async function setHero(videoId: string | null): Promise<boolean> {
+    if (movie.id === null) return false;
+    try {
+      const saved = await updateMovie.mutateAsync({
+        movieId: movie.id,
+        payload: { heroVideoId: videoId === null ? null : Number(videoId) },
+        idempotencyKey: crypto.randomUUID(),
+      });
+      onHeroSaved(saved.videos.find((video) => video.isHero)?.id ?? null);
+      showToast({
+        variant: "success",
+        title: videoId === null ? "Hero trailer cleared" : "Hero trailer set",
+        message: videoId === null ? "The home carousel has no trailer for this movie." : "It plays on the home carousel.",
+      });
+      return true;
+    } catch (error) {
+      showToast({
+        variant: "error",
+        title: "Hero trailer not saved",
+        message: error instanceof Error ? error.message : "Please try again.",
+      });
+      return false;
+    }
   }
 
   return (
     <div className="space-y-5">
-      {movie.dataAvailability === "catalog-only" && (
-        <p className="border border-sky-400/20 bg-sky-500/[0.05] px-3 py-2 text-xs leading-5 text-sky-100/80">
-          Poster and photo uploads, plus YouTube video additions, are saved to
-          the movie. Persisted poster, photo, and video removal are saved to the movie. Backdrop changes,
-          media ordering, hero selection,
-          video file uploads, and other media changes remain local previews.
-        </p>
-      )}
       <div className="grid gap-4 lg:grid-cols-[minmax(160px,0.38fr)_minmax(0,1.62fr)]">
         <AdminMoviePosterPanel
           movie={movie}
@@ -54,7 +107,10 @@ export function AdminMovieMediaTab({
         />
         <AdminMovieBackdropPanel
           movie={movie}
-          onSelect={updateBackdropFileName}
+          knownPhotoIds={knownPhotoIds}
+          saving={updateMovie.isPending}
+          onPhotoUploaded={onPhotoUploaded}
+          onSetBackdrop={setBackdrop}
         />
       </div>
       <AdminMovieVideosSection
@@ -63,12 +119,17 @@ export function AdminMovieMediaTab({
         onChange={onChange}
         onVideoCreated={onVideoCreated}
         onVideoUpdated={onVideoUpdated}
+        onVideosSaved={onVideosSaved}
+        onSetHero={setHero}
       />
       <AdminMoviePhotoGallery
         movie={movie}
         knownPhotoIds={knownPhotoIds}
         onChange={onChange}
         onPhotoUploaded={onPhotoUploaded}
+        onPhotosSaved={onPhotosSaved}
+        onSetBackdrop={setBackdrop}
+        settingBackdrop={updateMovie.isPending}
       />
     </div>
   );

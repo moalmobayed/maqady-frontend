@@ -29,14 +29,9 @@ function CairoClock() {
   return (
     <div className="hidden items-center gap-2 text-right sm:flex">
       <span className="size-2 rounded-full bg-emerald-400" />
-      <div>
-        <p className="text-[15px] font-medium text-stone-100">
-          {formattedTime || "Cairo local time"}
-        </p>
-        <p className="text-[13px] uppercase tracking-[0.12em] text-stone-300">
-          Africa/Cairo
-        </p>
-      </div>
+      <p className="text-[15px] font-medium text-stone-100">
+        {formattedTime || "Cairo local time"}
+      </p>
     </div>
   );
 }

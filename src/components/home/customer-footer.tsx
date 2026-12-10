@@ -153,6 +153,26 @@ export function CustomerFooter({ cinemas }: CustomerFooterProps) {
             <span aria-hidden="true"> · </span>
             Book cinema tickets online with Maqady.
           </p>
+          <p>
+            Made by{" "}
+            <a
+              href="https://www.linkedin.com/in/mohamed-elsherbiny7"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-white/75 underline-offset-4 transition-colors hover:text-[#FF7A3D] hover:underline"
+            >
+              Mohamed Elsherbiny
+            </a>{" "}
+            and{" "}
+            <a
+              href="https://moalmobayed.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-white/75 underline-offset-4 transition-colors hover:text-[#FF7A3D] hover:underline"
+            >
+              Mohamed Almobayed
+            </a>
+          </p>
           <div className="flex flex-wrap gap-6 text-white/75">
             <span>Help</span>
             <span>Terms</span>

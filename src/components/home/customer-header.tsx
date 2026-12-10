@@ -306,7 +306,7 @@ export function CustomerHeader({
             aria-expanded={searchOpen}
             aria-controls="site-search"
             onClick={toggleSearch}
-            className="rounded-none border border-white/20 bg-black/25 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white/90 transition hover:border-[#FF7A3D] hover:bg-black/50"
+            className="inline-flex h-10 items-center rounded-none border border-white/20 bg-black/25 px-4 text-xs font-semibold uppercase tracking-wider text-white/90 transition hover:border-[#FF7A3D] hover:bg-black/50"
           >
             Search
           </button>
@@ -314,7 +314,7 @@ export function CustomerHeader({
             isAuthenticated={isAuthenticated}
             isStaff={isStaff}
             pathname={pathname}
-            className="hidden items-center gap-2 rounded-md bg-primary px-4 py-2 text-xs font-bold uppercase tracking-wider text-primary-foreground transition hover:bg-accent md:inline-flex"
+            className="hidden h-10 items-center gap-2 rounded-md bg-primary px-4 text-xs font-bold uppercase tracking-wider text-primary-foreground transition hover:bg-accent md:inline-flex"
           />
           <button
             type="button"
@@ -322,7 +322,7 @@ export function CustomerHeader({
             aria-controls="main-navigation"
             aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
             onClick={() => setMenuOpen((open) => !open)}
-            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md border border-white/25 text-sm font-semibold md:hidden"
+            className="inline-flex size-10 items-center justify-center rounded-md border border-white/25 text-sm font-semibold md:hidden"
           >
             {menuOpen ? (
               <span aria-hidden="true" className="text-2xl leading-none">

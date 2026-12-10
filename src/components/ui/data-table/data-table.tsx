@@ -18,6 +18,8 @@ import {
   Columns3,
   RotateCw,
   Search,
+  SlidersHorizontal,
+  X,
 } from "@/components/ui/icons";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Popover } from "./popover";
@@ -25,6 +27,8 @@ import { pagerButton, toolbarButton, toolbarSelect } from "./styles";
 import type { DataTableColumnMeta, DataTableToolbar, TableQueryState } from "./types";
 
 const PAGE_SIZES = [10, 25, 50, 100];
+
+const panelLabel = "grid gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500";
 
 type DataTableProps<T> = {
   /** Every column needs an `id` (or an `accessorKey`); settings go on `meta` (DataTableColumnMeta). */
@@ -125,6 +129,12 @@ export function DataTable<T>({
   const hideable = table.getAllLeafColumns().filter((column) => !metaOf(column).alwaysVisible);
   const visibleCount = table.getVisibleLeafColumns().length;
 
+  const hasSort = Boolean(toolbar?.sortOptions && toolbar.sortOptions.length > 0);
+  const hasFilterPanel = hasSort || Boolean(toolbar?.filters && toolbar.filters.length > 0);
+  const activeCount =
+    (toolbar?.filters ?? []).filter((filter) => Boolean(state.filters[filter.id])).length;
+  const canClear = activeCount > 0 || Boolean(state.sort);
+
   function sortByHeader(sortKey: string) {
     if (state.sort === sortKey) update({ order: state.order === "asc" ? "desc" : "asc" });
     else update({ sort: sortKey, order: "desc" });
@@ -132,7 +142,7 @@ export function DataTable<T>({
 
   return (
     <div className="min-w-0">
-      <div className="flex flex-wrap items-end gap-2 border border-b-0 border-white/[0.08] bg-[#151311] p-3">
+      <div className="flex flex-wrap items-center gap-2 border border-b-0 border-white/[0.08] bg-[#151311] p-3">
         {toolbar?.search && (
           <label className="relative min-w-52 flex-1">
             <span className="sr-only">{toolbar.search.placeholder}</span>
@@ -146,60 +156,107 @@ export function DataTable<T>({
             />
           </label>
         )}
-        {toolbar?.filters?.map((filter) => (
-          <label key={filter.id} className="grid gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500">
-            {filter.label}
-            <select
-              value={state.filters[filter.id] ?? ""}
-              onChange={(event) => update({ filters: { ...state.filters, [filter.id]: event.target.value } })}
-              className={toolbarSelect}
-            >
-              <option value="">{filter.allLabel ?? "All"}</option>
-              {filter.options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
-        {toolbar?.sortOptions && toolbar.sortOptions.length > 0 && (
-          <>
-            <label className="grid gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500">
-              Sort by
-              <select
-                value={state.sort ?? ""}
-                onChange={(event) => update({ sort: event.target.value || null })}
-                className={toolbarSelect}
-              >
-                <option value="">Default</option>
-                {toolbar.sortOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500">
-              Order
-              <select
-                value={state.order}
-                onChange={(event) => update({ order: event.target.value === "asc" ? "asc" : "desc" })}
-                disabled={!state.sort}
-                className={`${toolbarSelect} disabled:opacity-40`}
-              >
-                <option value="desc">High → low / newest</option>
-                <option value="asc">Low → high / oldest</option>
-              </select>
-            </label>
-          </>
-        )}
-        <div className="ml-auto flex items-end gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           {isFetching && !isLoading && (
             <span role="status" className="inline-flex h-10 items-center gap-1.5 text-[11px] text-stone-500">
               <RotateCw aria-hidden="true" className="size-3.5 animate-spin" />
               Updating
             </span>
+          )}
+          {hasFilterPanel && (
+            <Popover
+              buttonClassName={`${toolbarButton} ${activeCount > 0 ? "border-orange-500/60 text-white" : ""}`}
+              buttonLabel={activeCount > 0 ? `Filters, ${activeCount} active` : "Filters"}
+              label={
+                <>
+                  <SlidersHorizontal aria-hidden="true" className="size-4" />
+                  Filters
+                  {activeCount > 0 && (
+                    <span className="inline-flex size-5 items-center justify-center bg-orange-500 text-[11px] font-bold text-black">
+                      {activeCount}
+                    </span>
+                  )}
+                </>
+              }
+            >
+              {(close) => (
+                <div className="w-[min(20rem,calc(100vw-3rem))]">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <p className="text-sm font-semibold text-white">Filter &amp; sort</p>
+                    <button type="button" aria-label="Close filters" onClick={close} className="inline-flex size-7 items-center justify-center text-stone-400 hover:text-white">
+                      <X aria-hidden="true" className="size-4" />
+                    </button>
+                  </div>
+                  <div className="grid gap-3">
+                    {toolbar?.filters?.map((filter) => (
+                      <label key={filter.id} className={panelLabel}>
+                        {filter.label}
+                        <select
+                          value={state.filters[filter.id] ?? ""}
+                          onChange={(event) => update({ filters: { ...state.filters, [filter.id]: event.target.value } })}
+                          className={`${toolbarSelect} w-full`}
+                        >
+                          <option value="">{filter.allLabel ?? "All"}</option>
+                          {filter.options.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ))}
+                    {hasSort && (
+                      <div className={`grid gap-3 ${toolbar?.filters?.length ? "border-t border-white/[0.08] pt-3" : ""}`}>
+                        <label className={panelLabel}>
+                          Sort by
+                          <select
+                            value={state.sort ?? ""}
+                            onChange={(event) => update({ sort: event.target.value || null })}
+                            className={`${toolbarSelect} w-full`}
+                          >
+                            <option value="">Default</option>
+                            {toolbar?.sortOptions?.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className={panelLabel}>
+                          Order
+                          <select
+                            value={state.order}
+                            onChange={(event) => update({ order: event.target.value === "asc" ? "asc" : "desc" })}
+                            disabled={!state.sort}
+                            className={`${toolbarSelect} w-full disabled:opacity-40`}
+                          >
+                            <option value="desc">Newest / highest first</option>
+                            <option value="asc">Oldest / lowest first</option>
+                          </select>
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/[0.08] pt-3">
+                    <button
+                      type="button"
+                      disabled={!canClear}
+                      onClick={() => {
+                        const cleared = { ...state.filters };
+                        for (const filter of toolbar?.filters ?? []) delete cleared[filter.id];
+                        update({ filters: cleared, sort: null, order: "desc" });
+                      }}
+                      className="text-[12px] font-semibold text-orange-300 hover:text-orange-200 disabled:cursor-not-allowed disabled:text-stone-600"
+                    >
+                      Clear all
+                    </button>
+                    <button type="button" onClick={close} className={`${toolbarButton} h-9 border-orange-500 bg-orange-500 text-black hover:bg-orange-400 hover:text-black`}>
+                      Done
+                    </button>
+                  </div>
+                </div>
+              )}
+            </Popover>
           )}
           <Popover
             buttonClassName={toolbarButton}

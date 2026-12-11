@@ -13,6 +13,7 @@ import {
   refreshSession,
   writeSessionCookies,
 } from "@/lib/auth/session-tokens";
+import { isPublicAdminPage } from "@/lib/auth/public-admin-pages";
 
 type RefreshedSession = {
   tokens: SessionTokens;
@@ -25,7 +26,9 @@ function enforceWorkspace(request: NextRequest): NextResponse | null {
   const accessToken = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
   const storedKind = request.cookies.get(ACCOUNT_KIND_COOKIE)?.value;
   const kind = isAccountKind(storedKind) ? storedKind : null;
-  const isAdminPage = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isAdminPage =
+    (pathname === "/admin" || pathname.startsWith("/admin/")) &&
+    !isPublicAdminPage(pathname);
   const isAdminApi =
     pathname === "/api/admin" || pathname.startsWith("/api/admin/");
   const isAdminWorkspace = isAdminPage || isAdminApi;
@@ -85,8 +88,8 @@ export async function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
   const isAdminWorkspace =
-    pathname === "/admin" ||
-    pathname.startsWith("/admin/") ||
+    ((pathname === "/admin" || pathname.startsWith("/admin/")) &&
+      !isPublicAdminPage(pathname)) ||
     pathname === "/api/admin" ||
     pathname.startsWith("/api/admin/");
   const storedKind = request.cookies.get(ACCOUNT_KIND_COOKIE)?.value;

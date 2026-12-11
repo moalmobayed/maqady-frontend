@@ -13,6 +13,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { SignInLink } from "@/components/auth/sign-in-link";
+import { isPublicAdminPage } from "@/lib/auth/public-admin-pages";
 import type { Movie } from "@/lib/home/types";
 import { http } from "@/lib/http/client";
 import { isMovieCatalogPage } from "@/lib/movies/types";
@@ -258,7 +259,9 @@ export function CustomerHeader({
     router.replace(`/movies?q=${encodeURIComponent(query)}`);
   }
 
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) return null;
+  if ((pathname === "/admin" || pathname.startsWith("/admin/")) && !isPublicAdminPage(pathname)) {
+    return null;
+  }
 
   return (
     <header className="fixed inset-x-0 top-0 z-30 border-b border-white/10 bg-gradient-to-b from-black/75 to-black/10 text-white backdrop-blur-md">

@@ -10,6 +10,7 @@ import { IconAnimator } from "@/components/ui/icons";
 import { SignedOutToast } from "@/components/ui/signed-out-toast";
 import { ThemeProvider } from "@/components/ui/theme-provider";
 import { ToastProvider } from "@/components/ui/toast-provider";
+import { isPublicAdminPage } from "@/lib/auth/public-admin-pages";
 import { ACCOUNT_KIND_COOKIE } from "@/lib/auth/session-tokens";
 import { getHomeData } from "@/lib/home/service";
 import { QueryProvider } from "./providers";
@@ -67,8 +68,9 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#111214", colorScheme: "dark" };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const isAdminRoute =
-    (await headers()).get("x-app-pathname")?.startsWith("/admin") ?? false;
+  const pathname = (await headers()).get("x-app-pathname") ?? "";
+  // The staff set-password page opens signed out, so it keeps the public header and footer.
+  const isAdminRoute = pathname.startsWith("/admin") && !isPublicAdminPage(pathname);
 
   return (
     <html

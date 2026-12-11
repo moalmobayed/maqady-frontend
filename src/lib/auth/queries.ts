@@ -14,6 +14,9 @@ export type AuthSessionPayload = {
 } | {
   authenticated: true;
   kind: "customer" | "staff";
+  /** A customer's email and whether it is verified; null for staff. */
+  email?: string | null;
+  emailVerified?: boolean | null;
 };
 
 export function useAuthSessionQuery() {
@@ -44,7 +47,10 @@ export function useAuthSessionQuery() {
       ) {
         throw new Error("The session service returned an invalid account kind.");
       }
-      return { authenticated: true, kind: payload.kind };
+      const email = "email" in payload && typeof payload.email === "string" ? payload.email : null;
+      const emailVerified =
+        "emailVerified" in payload && typeof payload.emailVerified === "boolean" ? payload.emailVerified : null;
+      return { authenticated: true, kind: payload.kind, email, emailVerified };
     },
     staleTime: 60_000,
   });

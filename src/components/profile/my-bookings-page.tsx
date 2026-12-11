@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { SessionEmailVerificationNotice } from "@/components/auth/email-verification-notice";
 import { IconBox, isSessionError, Panel, Waking } from "@/components/booking/booking-state";
 import { MediaImage } from "@/components/home/media-image";
 import { AccountNav } from "@/components/profile/account-nav";
@@ -150,6 +151,7 @@ export function MyBookingsPage() {
         <AccountNav active="bookings" />
 
         <div className="min-w-0 space-y-8">
+          <SessionEmailVerificationNotice />
           <header>
             <h1 className="font-cinema-display text-3xl font-bold uppercase text-white sm:text-5xl">My bookings</h1>
             <p className="mt-1 text-sm text-white/50">Your tickets, upcoming shows and booking history.</p>

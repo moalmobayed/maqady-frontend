@@ -17,7 +17,14 @@ export async function GET() {
   }
 
   const result = await getCurrentProfile();
-  if (result.ok) return authJson({ authenticated: true, kind: "customer" });
+  if (result.ok) {
+    return authJson({
+      authenticated: true,
+      kind: "customer",
+      email: result.customer.email,
+      emailVerified: result.customer.emailVerified,
+    });
+  }
   if (result.kind === "unauthenticated") {
     return authJson({ authenticated: false, kind: null });
   }

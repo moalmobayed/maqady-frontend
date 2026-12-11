@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CreditCard } from "@/components/ui/icons";
+import { EmailVerificationNotice } from "@/components/auth/email-verification-notice";
 import { SignInLink } from "@/components/auth/sign-in-link";
 import { AccountNav } from "@/components/profile/account-nav";
 import { ChangePasswordForm } from "@/components/profile/change-password-form";
@@ -68,6 +69,7 @@ export function ProfilePage({ result }: ProfilePageProps) {
         <AccountNav active="profile" />
 
         <div className="min-w-0 space-y-12">
+          {customer.emailVerified ? null : <EmailVerificationNotice email={customer.email} />}
           <header className="flex flex-wrap items-center gap-5">
             <div
               aria-hidden="true"

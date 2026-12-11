@@ -1,12 +1,13 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ColumnDef } from "@tanstack/react-table";
-import { Plus, Trash2, UserRoundPen } from "@/components/ui/icons";
+import { Plus, RotateCw, Trash2, UserRoundPen } from "@/components/ui/icons";
 import Link from "next/link";
 import { useState } from "react";
 import { MediaImage } from "@/components/home/media-image";
-import { DataTable, useTableQuery, type TableQueryState } from "@/components/ui/data-table";
+import { useTableQuery, type DataTableToolbar, type TableQueryState } from "@/components/ui/data-table";
+import { toolbarButton } from "@/components/ui/data-table/styles";
+import { PeopleGridPager, PeopleGridToolbar } from "@/components/admin/people/admin-people-grid-controls";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { useToast } from "@/components/ui/toast-provider";
 import {
@@ -19,6 +20,7 @@ import {
 import type { AdminPerson } from "@/lib/admin/people/types";
 
 const PEOPLE_TABLE_KEY = [...ADMIN_PEOPLE_LIST_KEY, "page"] as const;
+const PEOPLE_PAGE_SIZE = 24;
 
 const sortOptions = [
   { value: "name", label: "Name" },
@@ -26,6 +28,12 @@ const sortOptions = [
 ];
 
 const roleGroupOptions = ADMIN_PEOPLE_ROLE_GROUPS.map((group) => ({ value: group.value, label: group.label }));
+
+const toolbar: DataTableToolbar = {
+  search: { placeholder: "Search people by name" },
+  filters: [{ id: "roleGroup", label: "Role", options: roleGroupOptions }],
+  sortOptions,
+};
 
 function roleLabel(role: string) {
   return role
@@ -45,117 +53,93 @@ function initials(name: string) {
     .toUpperCase();
 }
 
-function peopleColumns(onDelete: (person: AdminPerson) => void, isDeleting: boolean): ColumnDef<AdminPerson>[] {
-  return [
-    {
-      id: "name",
-      header: "Person",
-      meta: { label: "Person", sortKey: "name", alwaysVisible: true, className: "min-w-64" },
-      cell: ({ row }) => {
-        const person = row.original;
-        const href = `/admin/people/${encodeURIComponent(person.slug)}`;
-        return (
-          <Link href={href} aria-label={`View ${person.fullName} details`} className="group flex min-w-0 items-center gap-3">
-            <span className="relative size-10 shrink-0 overflow-hidden rounded-full border border-white/[0.08] bg-[#25211e] transition group-hover:border-orange-400/70">
-              {person.photo ? (
-                <MediaImage
-                  image={person.photo}
-                  alt={`${person.fullName} portrait`}
-                  className="size-full rounded-full"
-                  preferredVariant="small"
-                  decorative
-                />
-              ) : (
-                <span className="font-admin-display flex size-full items-center justify-center bg-gradient-to-br from-sky-900/50 via-violet-950/40 to-orange-950/40 text-sm font-bold text-stone-100">
-                  {initials(person.fullName)}
-                </span>
-              )}
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-[13px] font-semibold text-stone-100 group-hover:text-orange-200">
-                {person.fullName}
-              </span>
-              {person.birthYear !== null && (
-                <span className="mt-0.5 block text-[10px] text-stone-500">Born {person.birthYear}</span>
-              )}
-            </span>
-          </Link>
-        );
-      },
-    },
-    {
-      id: "roles",
-      header: "Roles",
-      meta: { label: "Roles", className: "min-w-40" },
-      cell: ({ row }) =>
-        row.original.roles.length > 0 ? (
-          <span className="flex flex-wrap gap-1">
-            {row.original.roles.map((role) => (
-              <span
-                key={role}
-                className="inline-flex h-5 items-center border border-white/[0.1] px-1.5 text-[10px] leading-none text-stone-300"
-              >
-                {roleLabel(role)}
-              </span>
-            ))}
+function PersonCard({
+  person,
+  onDelete,
+  isDeleting,
+}: {
+  person: AdminPerson;
+  onDelete: (person: AdminPerson) => void;
+  isDeleting: boolean;
+}) {
+  const href = `/admin/people/${encodeURIComponent(person.slug)}`;
+  return (
+    <article className="group flex min-w-0 flex-col items-center border border-white/[0.08] bg-[#151311] p-4 text-center transition hover:border-white/[0.18] hover:bg-[#1a1714]">
+      <Link
+        href={href}
+        aria-label={`View ${person.fullName} details`}
+        className="relative mb-3 size-[72px] shrink-0 overflow-hidden rounded-full border border-white/[0.08] bg-[#25211e] transition hover:border-orange-400/70 group-hover:border-orange-400/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-400"
+      >
+        {person.photo ? (
+          <MediaImage
+            image={person.photo}
+            alt={`${person.fullName} portrait`}
+            className="size-full rounded-full"
+            preferredVariant="small"
+            decorative
+          />
+        ) : (
+          <span className="font-admin-display flex size-full items-center justify-center bg-gradient-to-br from-sky-900/50 via-violet-950/40 to-orange-950/40 text-xl font-bold text-stone-100">
+            {initials(person.fullName)}
           </span>
+        )}
+      </Link>
+      <h2 className="w-full truncate text-sm font-semibold text-stone-100">
+        <Link
+          href={href}
+          className="hover:text-orange-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-400"
+        >
+          {person.fullName}
+        </Link>
+      </h2>
+      {person.birthYear !== null && <p className="mt-0.5 text-[10px] text-stone-500">Born {person.birthYear}</p>}
+      <div className="mt-2 flex min-h-6 w-full flex-wrap content-center items-center justify-center gap-1">
+        {person.roles.length > 0 ? (
+          person.roles.map((role) => (
+            <span
+              key={role}
+              className="inline-flex h-5 items-center justify-center border border-white/[0.1] px-1.5 text-center text-[10px] leading-none text-stone-300"
+            >
+              {roleLabel(role)}
+            </span>
+          ))
         ) : (
           <span className="text-[10px] text-stone-500">No roles</span>
-        ),
-    },
-    {
-      id: "credits",
-      header: "Credits",
-      meta: { label: "Credits", className: "text-center" },
-      cell: ({ row }) => <span className="text-xs tabular-nums text-stone-300">{row.original.creditCount}</span>,
-    },
-    {
-      id: "knownFor",
-      header: "Known for",
-      meta: { label: "Known for", className: "min-w-56 max-w-80 whitespace-normal" },
-      cell: ({ row }) => (
-        <span className="line-clamp-2 text-xs text-stone-400">
-          {row.original.knownFor.map((movie) => movie.title).join(" · ") || "—"}
-        </span>
-      ),
-    },
-    {
-      id: "birthPlace",
-      header: "Birthplace",
-      meta: { label: "Birthplace", className: "min-w-32" },
-      cell: ({ row }) => <span className="text-xs text-stone-400">{row.original.birthPlace ?? "—"}</span>,
-    },
-    {
-      id: "actions",
-      header: () => <span className="block text-right">Actions</span>,
-      meta: { label: "Actions", alwaysVisible: true },
-      cell: ({ row }) => {
-        const person = row.original;
-        return (
-          <div className="flex justify-end gap-1.5">
-            <Link
-              href={`/admin/people/${encodeURIComponent(person.slug)}`}
-              className="inline-flex min-h-8 items-center justify-center gap-1.5 border border-white/[0.12] px-2.5 text-xs text-stone-200 hover:border-orange-400/50 hover:text-white"
-            >
-              <UserRoundPen aria-hidden="true" className="size-3.5" />
-              Edit
-            </Link>
-            <button
-              type="button"
-              onClick={() => onDelete(person)}
-              disabled={isDeleting}
-              title={`Permanently delete ${person.fullName}`}
-              aria-label={`Delete ${person.fullName}`}
-              className="inline-flex size-8 items-center justify-center border border-red-400/30 text-red-300 transition hover:border-red-400/70 hover:bg-red-400/[0.08] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Trash2 aria-hidden="true" className="size-3.5" />
-            </button>
-          </div>
-        );
-      },
-    },
-  ];
+        )}
+      </div>
+      <p className="mt-2 text-[10px] text-stone-500">
+        {person.birthPlace ? `${person.birthPlace} · ` : ""}
+        {person.creditCount} {person.creditCount === 1 ? "credit" : "credits"}
+      </p>
+      {person.knownFor.length > 0 && (
+        <p className="mt-1 line-clamp-2 min-h-8 text-[10px] leading-4 text-stone-500">
+          {person.knownFor.map((movie) => movie.title).join(" · ")}
+        </p>
+      )}
+      <div className="mt-auto grid w-full grid-cols-[1fr_auto] gap-1.5 pt-4">
+        <Link
+          href={href}
+          className="inline-flex min-h-9 items-center justify-center gap-1.5 border border-white/[0.12] px-2 text-xs text-stone-200 hover:border-orange-400/50 hover:text-white"
+        >
+          <UserRoundPen aria-hidden="true" className="size-3.5" />
+          Edit
+        </Link>
+        <button
+          type="button"
+          onClick={() => onDelete(person)}
+          disabled={isDeleting}
+          title={`Permanently delete ${person.fullName}`}
+          aria-label={`Delete ${person.fullName}`}
+          className="inline-flex size-9 items-center justify-center border border-red-400/30 text-red-300 transition hover:border-red-400/70 hover:bg-red-400/[0.08] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Trash2 aria-hidden="true" className="size-3.5" />
+        </button>
+      </div>
+    </article>
+  );
 }
+
+const gridClass = "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
 export function AdminPeopleDirectory() {
   const queryClient = useQueryClient();
@@ -163,7 +147,7 @@ export function AdminPeopleDirectory() {
   const table = useTableQuery({
     queryKey: PEOPLE_TABLE_KEY,
     fetchPage: fetchAdminPeopleTablePage,
-    initial: { sort: "name", order: "asc" },
+    initial: { sort: "name", order: "asc", pageSize: PEOPLE_PAGE_SIZE },
   });
   const roleCounts = useQuery({
     queryKey: [...ADMIN_PEOPLE_LIST_KEY, "role-counts", table.requestState.q],
@@ -261,29 +245,62 @@ export function AdminPeopleDirectory() {
         </p>
       )}
 
-      <DataTable
-        caption="People directory"
-        storageKey="admin-people"
-        columns={peopleColumns(requestDelete, remove.isPending)}
-        rows={table.rows}
-        total={table.total}
-        pageCount={table.pageCount}
-        state={table.state}
-        onStateChange={table.setState}
-        toolbar={{
-          search: { placeholder: "Search people by name" },
-          filters: [{ id: "roleGroup", label: "Role", options: roleGroupOptions }],
-          sortOptions,
-        }}
-        isLoading={table.isLoading}
-        isFetching={table.isFetching}
-        error={table.error}
-        onRetry={table.refetch}
-        getRowId={(person) => String(person.id)}
-        emptyMessage={
-          table.state.q || activeGroup ? "No people match this name or role." : "No people are available yet."
-        }
-      />
+      <div className="min-w-0 space-y-3">
+        <PeopleGridToolbar
+          state={table.state}
+          onStateChange={table.setState}
+          toolbar={toolbar}
+          isFetching={table.isFetching && !table.isLoading}
+        />
+
+        {table.isLoading ? (
+          <div className={gridClass} aria-busy="true" aria-label="Loading people">
+            {Array.from({ length: 8 }, (_, index) => (
+              <div key={index} className="flex h-64 flex-col items-center border border-white/[0.06] bg-[#151311] p-4">
+                <div className="size-[72px] animate-pulse rounded-full bg-white/[0.06]" />
+                <div className="mt-4 h-3.5 w-2/3 animate-pulse bg-white/[0.06]" />
+                <div className="mt-3 h-4 w-1/3 animate-pulse bg-white/[0.04]" />
+                <div className="mt-3 h-3 w-1/2 animate-pulse bg-white/[0.04]" />
+                <div className="mt-auto h-9 w-full animate-pulse bg-white/[0.04]" />
+              </div>
+            ))}
+          </div>
+        ) : table.error ? (
+          <div className="border border-red-400/20 bg-red-500/[0.06] px-5 py-10 text-center">
+            <p role="alert" className="text-sm text-rose-300">
+              {table.error.message}
+            </p>
+            <button type="button" onClick={table.refetch} className={`${toolbarButton} mt-3`}>
+              <RotateCw aria-hidden="true" className="size-4" />
+              Try again
+            </button>
+          </div>
+        ) : table.rows.length === 0 ? (
+          <div className="border border-white/[0.08] bg-[#151311] px-5 py-12 text-center">
+            <p className="text-sm font-medium text-stone-200">
+              {table.state.q || activeGroup ? "No people match this name or role." : "No people are available yet."}
+            </p>
+            <p className="mt-1 text-xs text-stone-500">
+              {table.state.q || activeGroup ? "Try another name or role filter." : "Add a person to start the directory."}
+            </p>
+          </div>
+        ) : (
+          <div className={`${gridClass} transition-opacity ${table.isFetching ? "opacity-60" : ""}`}>
+            {table.rows.map((person) => (
+              <PersonCard key={person.id} person={person} onDelete={requestDelete} isDeleting={remove.isPending} />
+            ))}
+          </div>
+        )}
+
+        {!table.isLoading && !table.error && (
+          <PeopleGridPager
+            state={table.state}
+            onStateChange={table.setState}
+            pageCount={table.pageCount}
+            total={table.total}
+          />
+        )}
+      </div>
 
       <ConfirmationDialog
         open={Boolean(personToDelete)}

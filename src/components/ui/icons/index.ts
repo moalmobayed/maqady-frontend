@@ -101,6 +101,7 @@ import {
   TicketCheck as LucideTicketCheck,
   Trash2 as LucideTrash2,
   TriangleAlert as LucideTriangleAlert,
+  Heart as LucideHeart,
   Upload as LucideUpload,
   UserCog as LucideUserCog,
   UserPlus as LucideUserPlus,
@@ -222,6 +223,7 @@ export const X: LucideIcon = animated("close", LucideX, "X");
 export const CameraOff: LucideIcon = LucideCameraOff;
 export const ChevronsLeft: LucideIcon = LucideChevronsLeft;
 export const ChevronsRight: LucideIcon = LucideChevronsRight;
+export const Heart: LucideIcon = LucideHeart;
 export const ImageOff: LucideIcon = LucideImageOff;
 export const LoaderCircle: LucideIcon = LucideLoaderCircle;
 

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Phone } from "@/components/ui/icons";
+import { Heart, Phone } from "@/components/ui/icons";
 import { SignInLink } from "@/components/auth/sign-in-link";
 import type { Cinema } from "@/lib/home/types";
 import { MotionReveal } from "./motion-reveal";
@@ -85,10 +85,7 @@ export function CustomerFooter({ cinemas }: CustomerFooterProps) {
                 <ul className="space-y-2.5">
                   {featuredCinemas.map((cinema) => (
                     <li key={cinema.id} className="min-h-6">
-                      <Link
-                        href={theaterHref(cinema)}
-                        className={linkClass}
-                      >
+                      <Link href={theaterHref(cinema)} className={linkClass}>
                         {cinema.district}
                       </Link>
                     </li>
@@ -153,7 +150,11 @@ export function CustomerFooter({ cinemas }: CustomerFooterProps) {
             <span aria-hidden="true"> · </span>
             Book cinema tickets online with Maqady.
           </p>
-          <p>
+          <p className="inline-flex flex-wrap items-center gap-x-1.5">
+            <Heart
+              aria-hidden="true"
+              className="size-4 shrink-0 fill-[#F2601E] text-[#F2601E]"
+            />
             Made by{" "}
             <a
               href="https://www.linkedin.com/in/mohamed-elsherbiny7"

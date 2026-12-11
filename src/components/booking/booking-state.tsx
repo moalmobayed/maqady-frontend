@@ -33,7 +33,7 @@ function ActionLink({ action, primary }: { action: Action; primary: boolean }) {
   );
 }
 
-function Panel({
+export function Panel({
   tone,
   icon,
   heading,
@@ -78,7 +78,7 @@ function Panel({
   );
 }
 
-function IconBox({ color, children }: { color: string; children: ReactNode }) {
+export function IconBox({ color, children }: { color: string; children: ReactNode }) {
   return (
     <span className="flex size-16 items-center justify-center border-2" style={{ borderColor: color, color }}>
       {children}
@@ -105,7 +105,7 @@ function Skeleton() {
   );
 }
 
-function Waking() {
+export function Waking() {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const timer = window.setInterval(() => setSeconds((value) => value + 1), 1000);

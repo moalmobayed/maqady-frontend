@@ -1,13 +1,9 @@
 import Link from "next/link";
-import {
-  CalendarDays,
-  CreditCard,
-  UserRound,
-} from "@/components/ui/icons";
+import { CreditCard } from "@/components/ui/icons";
 import { SignInLink } from "@/components/auth/sign-in-link";
+import { AccountNav } from "@/components/profile/account-nav";
 import { ChangePasswordForm } from "@/components/profile/change-password-form";
 import { ProfileDetailsForm } from "@/components/profile/profile-details-form";
-import { SignOutButton } from "@/components/profile/sign-out-button";
 import type { ProfileResult } from "@/lib/profile/service";
 
 type ProfilePageProps = {
@@ -69,33 +65,7 @@ export function ProfilePage({ result }: ProfilePageProps) {
   return (
     <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 pb-16 pt-28 sm:px-8 lg:px-12">
       <div className="grid gap-10 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-16">
-        <aside className="w-full lg:w-64">
-          <nav aria-label="Account" className="flex flex-col gap-2">
-            <Link
-              href="/profile"
-              aria-current="page"
-              className="flex min-h-14 items-center justify-between gap-3 whitespace-nowrap border-l-2 border-[#FF5500] bg-[#FF5500]/10 px-3 text-sm font-semibold text-white"
-            >
-              <span className="flex items-center gap-3 whitespace-nowrap">
-                <UserRound aria-hidden="true" className="size-4 shrink-0" />
-                <span>Profile</span>
-              </span>
-            </Link>
-            <div
-              aria-disabled="true"
-              className="flex min-h-14 items-center justify-between gap-3 whitespace-nowrap border-l-2 border-transparent px-3 text-sm text-white/40"
-            >
-              <span className="flex items-center gap-3 whitespace-nowrap">
-                <CalendarDays
-                  aria-hidden="true"
-                  className="size-4 shrink-0"
-                />
-                <span>My bookings</span>
-              </span>
-            </div>
-            <SignOutButton />
-          </nav>
-        </aside>
+        <AccountNav active="profile" />
 
         <div className="min-w-0 space-y-12">
           <header className="flex flex-wrap items-center gap-5">

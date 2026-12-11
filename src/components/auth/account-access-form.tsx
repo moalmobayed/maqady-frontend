@@ -52,7 +52,13 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
 
   useEffect(() => {
     if (!isCheckingSession && sessionQuery.data?.authenticated) {
-      router.replace(sessionQuery.data.kind === "staff" ? "/admin" : "/");
+      router.replace(
+        sessionQuery.data.kind === "staff"
+          ? "/admin"
+          : (getSafeReturnTo(
+              new URLSearchParams(window.location.search).get("returnTo"),
+            ) ?? "/"),
+      );
       router.refresh();
     }
   }, [isCheckingSession, router, sessionQuery.data]);

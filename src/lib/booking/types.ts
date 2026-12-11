@@ -144,3 +144,28 @@ export type PaymentToken =
   | "sim_wallet_apple_pay"
   | "sim_wallet_google_pay"
   | "sim_wallet_cancelled";
+
+/** The two tabs of My bookings, decided by the API from stored times. */
+export type MyBookingsTab = "upcoming" | "past";
+
+/** One card of `GET /me/bookings`. */
+export type MyBooking = {
+  reference: string;
+  status: BookingStatus;
+  paymentStatus: PaymentStatus;
+  channel: "online" | "counter";
+  showtime: BookingShowtime;
+  seatLabels: string[];
+  seatCount: number;
+  total: Money;
+  payment: Payment | null;
+  confirmedAt: string | null;
+  refund: { amount: Money; refundedAt: string } | null;
+};
+
+export type MyBookingPage = {
+  items: MyBooking[];
+  nextCursor: string | null;
+  total: number;
+  tabCounts: Record<MyBookingsTab, number>;
+};

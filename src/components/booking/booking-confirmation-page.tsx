@@ -17,7 +17,7 @@ import { BookingState } from "./booking-state";
 import { TicketQr } from "./ticket-qr";
 
 const TITLE = "Confirmation";
-const MY_BOOKINGS_HREF = "/profile";
+const MY_BOOKINGS_HREF = "/my-bookings";
 
 const BRANDS: Record<string, string> = { visa: "Visa", mastercard: "Mastercard", meeza: "Meeza" };
 

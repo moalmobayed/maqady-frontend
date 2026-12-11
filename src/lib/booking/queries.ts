@@ -1,9 +1,11 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError, fileNameFrom, http, saveBlob } from "@/lib/http/client";
 import type {
   Booking,
+  MyBookingPage,
+  MyBookingsTab,
   PaymentMethod,
   PaymentResult,
   PaymentToken,
@@ -19,6 +21,7 @@ export const bookingKeys = {
   seatPage: (showtimeId: number) => [...bookingKeys.all, "seat-page", showtimeId] as const,
   seats: (showtimeId: number) => [...bookingKeys.all, "seats", showtimeId] as const,
   booking: (reference: string) => [...bookingKeys.all, "booking", reference] as const,
+  myBookings: (tab: MyBookingsTab) => [...bookingKeys.all, "mine", tab] as const,
 };
 
 /**
@@ -62,6 +65,22 @@ export function useBooking(
     queryFn: async () => clocked((await http.get<Booking>(`/api/bookings/${reference}`)).data),
     retry: (count, error) => count < 1 && !(error instanceof ApiError && error.status > 0 && error.status < 500),
     refetchInterval: refetchInterval ? (query) => refetchInterval(query.state.data) : undefined,
+  });
+}
+
+/** The signed-in customer's bookings in one tab, a page at a time (cursor-paginated). */
+export function useMyBookings(tab: MyBookingsTab) {
+  return useInfiniteQuery({
+    queryKey: bookingKeys.myBookings(tab),
+    queryFn: async ({ pageParam }) =>
+      (
+        await http.get<MyBookingPage>("/api/me/bookings", {
+          params: { tab, ...(pageParam ? { cursor: pageParam } : {}) },
+        })
+      ).data,
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    retry: (count, error) => count < 1 && !(error instanceof ApiError && error.status > 0 && error.status < 500),
   });
 }
 

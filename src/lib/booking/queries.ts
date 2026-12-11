@@ -58,10 +58,14 @@ export function useSeatSnapshot(showtimeId: number, enabled: boolean) {
 
 export function useBooking(
   reference: string,
-  { refetchInterval }: { refetchInterval?: (booking: Clocked<Booking> | undefined) => number | false } = {},
+  {
+    refetchInterval,
+    enabled = true,
+  }: { refetchInterval?: (booking: Clocked<Booking> | undefined) => number | false; enabled?: boolean } = {},
 ) {
   return useQuery({
     queryKey: bookingKeys.booking(reference),
+    enabled,
     queryFn: async () => clocked((await http.get<Booking>(`/api/bookings/${reference}`)).data),
     retry: (count, error) => count < 1 && !(error instanceof ApiError && error.status > 0 && error.status < 500),
     refetchInterval: refetchInterval ? (query) => refetchInterval(query.state.data) : undefined,

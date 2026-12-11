@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Heart, Phone } from "@/components/ui/icons";
-import { SignInLink } from "@/components/auth/sign-in-link";
 import type { Cinema } from "@/lib/home/types";
+import { FooterAccountLinks } from "./footer-account-links";
 import { MotionReveal } from "./motion-reveal";
 import { theaterHref } from "@/lib/slugs";
 
@@ -70,9 +70,7 @@ export function CustomerFooter({ cinemas }: CustomerFooterProps) {
               Account
             </h2>
             <ul className="space-y-2.5">
-              <li>
-                <SignInLink className={linkClass} />
-              </li>
+              <FooterAccountLinks linkClass={linkClass} />
             </ul>
           </nav>
 

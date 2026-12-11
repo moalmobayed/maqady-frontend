@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { useToast } from "@/components/ui/toast-provider";
 import { getBrowserReturnTo, getSafeReturnTo } from "@/lib/auth/return-to";
 import { useAuthMutation, useAuthSessionQuery } from "@/lib/auth/queries";
@@ -50,7 +50,12 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
     ? "We couldn't verify your session. Please refresh and try again."
     : "";
 
+  // Set once this form signs someone in, so the "already signed in" redirect below doesn't race
+  // finishSignIn's own destination (a new account goes to its profile, not the home page).
+  const finishingRef = useRef(false);
+
   useEffect(() => {
+    if (finishingRef.current) return;
     if (!isCheckingSession && sessionQuery.data?.authenticated) {
       router.replace(
         sessionQuery.data.kind === "staff"
@@ -96,7 +101,7 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
       {
         onSuccess: (signedIn) => {
           form.reset();
-          finishSignIn(signedIn.kind);
+          finishSignIn(signedIn.kind, email);
         },
         onError: (error) => {
           setFeedback(error.message);
@@ -123,13 +128,14 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
     );
   }
 
-  function finishSignIn(kind: string) {
+  function finishSignIn(kind: string, email?: string) {
+    finishingRef.current = true;
     setPasswordVisible(false);
     const returnTo = getBrowserReturnTo();
     showToast({
       title: isCreateAccount ? "Account created" : "Welcome back",
       message: isCreateAccount
-        ? "Your account has been created successfully."
+        ? `We’ve emailed a verification link to ${email ?? "your address"}. Check your inbox, and your spam folder too.`
         : "You have signed in successfully.",
       variant: "success",
     });
@@ -306,12 +312,22 @@ export function AccountAccessForm({ mode }: AccountAccessFormProps) {
           </div>
 
           <div className="space-y-2">
-            <label
-              htmlFor="password"
-              className="block text-sm font-semibold text-white"
-            >
-              Password
-            </label>
+            <div className="flex items-baseline justify-between gap-4">
+              <label
+                htmlFor="password"
+                className="block text-sm font-semibold text-white"
+              >
+                Password
+              </label>
+              {!isCreateAccount && (
+                <Link
+                  href="/forgot-password"
+                  className="text-sm font-semibold text-white/70 underline decoration-primary/70 underline-offset-4 transition-colors hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  Forgot password?
+                </Link>
+              )}
+            </div>
             <div className="flex h-[68px] border border-white/20 bg-[#14110f] focus-within:border-primary focus-within:outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-offset-0 focus-within:outline-primary">
               <input
                 id="password"
